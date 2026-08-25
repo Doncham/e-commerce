@@ -43,7 +43,8 @@ public enum ErrorCode {
 	PAYMENT_CONFIRMING(HttpStatus.CONFLICT, "PAYMENT_005", "결제 승인 처리가 진행 중입니다."),
 	PRODUCT_NOT_ORDERABLE(HttpStatus.CONFLICT, "PRODUCT_001", "현재 주문할 수 없는 상품입니다."),
 	PAYMENT_NOT_PREPARABLE(HttpStatus.CONFLICT, "PAYMENT_005", "결제 준비를 할 수 없는 상태입니다."),
-
+	ANOTHER_PAYMENT_CONFIRMING(HttpStatus.CONFLICT, "PAYMENT_006", "다른 결제가 진행중입니다."),
+	PAYMENT_NOT_CONFIRMABLE(HttpStatus.CONFLICT, "PAYMENT_007", "현재 결제는 승인할 수 없는 상태입낟."),
 	// 429 Too Many Request (락 획득 실패)
 	COUPON_ISSUE_BUSY(HttpStatus.TOO_MANY_REQUESTS, "COUPON_004","쿠폰 발급락 획득 실패"),
 

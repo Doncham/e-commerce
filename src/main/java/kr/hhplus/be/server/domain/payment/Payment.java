@@ -42,8 +42,8 @@ import lombok.NoArgsConstructor;
 			columnNames = "payment_key"
 		),
 		@UniqueConstraint(
-			name = "ux_payment_idempotency_key",
-			columnNames = "idempotency_key"
+			name = "ux_payment_confirm_idempotency_key",
+			columnNames = "confirm_idempotency_key"
 		),
 		@UniqueConstraint(
 			name = "ux_payment_order_id",
@@ -86,8 +86,11 @@ public class Payment extends BaseTimeEntity {
 	private LocalDateTime expiresAt;
 
 	// /payment/prepare 요청 멱등키
-	@Column(name = "idempotency_key", nullable = false)
-	private String idempotencyKey;
+	@Column(name = "confirm_idempotency_key", nullable = false)
+	private String confirmIdempotencyKey;
+
+	@Column(name = "confirming_at")
+	private LocalDateTime confirmingAt;
 
 	private String failReason;
 
@@ -97,6 +100,10 @@ public class Payment extends BaseTimeEntity {
 	@Enumerated(EnumType.STRING)
 	@Column(nullable = false)
 	private PaymentGatewayType gatewayType;
+
+	private int reconcileAttemptCount;
+
+	private LocalDateTime nextReconcileAt;
 
 	private Payment(
 		Order order,
@@ -116,7 +123,7 @@ public class Payment extends BaseTimeEntity {
 		this.order = order;
 		this.amount = amount;
 		this.gatewayType = gatewayType;
-		this.idempotencyKey = idemKey;
+		this.confirmIdempotencyKey = idemKey;
 		this.expiresAt = expiresAt;
 
 		this.pgOrderId = generatePgOrderId();
@@ -263,7 +270,7 @@ public class Payment extends BaseTimeEntity {
 		this.pgOrderId = generatePgOrderId();
 
 		this.amount = amount;
-		this.idempotencyKey = idempotencyKey;
+		this.confirmIdempotencyKey = idempotencyKey;
 		this.gatewayType = gatewayType;
 		this.expiresAt = expiresAt;
 
@@ -275,7 +282,10 @@ public class Payment extends BaseTimeEntity {
 		this.status = PaymentStatus.READY;
 	}
 
-	public void startConfirm(String paymentKey) {
+	public void startConfirm(
+		String paymentKey,
+		String confirmIdempotencyKey,
+		LocalDateTime confirmingAt) {
 		if (status != PaymentStatus.READY) {
 			throw new IllegalStateException(
 				"Only READY payment can start confirmation. "
@@ -285,11 +295,28 @@ public class Payment extends BaseTimeEntity {
 		}
 
 		this.paymentKey = Objects.requireNonNull(paymentKey);
+		this.confirmingAt = Objects.requireNonNull(confirmingAt);
+		this.confirmIdempotencyKey = Objects.requireNonNull(confirmIdempotencyKey);
+
 		this.status = PaymentStatus.CONFIRMING;
 	}
 
+	public boolean hasSameConfirmRequest(
+		String paymentKey,
+		String confirmIdempotencyKey
+	) {
+		return Objects.equals(
+			this.paymentKey,
+			paymentKey
+		)
+			&& Objects.equals(
+			this.confirmIdempotencyKey,
+			confirmIdempotencyKey
+		);
+	}
+
 	public boolean hasSameIdempotencyKey(String idempotencyKey) {
-		return Objects.equals(this.idempotencyKey, idempotencyKey);
+		return Objects.equals(this.confirmIdempotencyKey, idempotencyKey);
 	}
 
 	public boolean isSuccess() {
@@ -320,14 +347,14 @@ public class Payment extends BaseTimeEntity {
 	}
 
 	// 사용자가 결제를 진행하지 않아 READY 유효기간이 지남.
-	// READY -> EXPIRED
-	public void expire() {
+	// CONFIRMING -> EXPIRED
+	public void expireReady() {
 		// 멱등적
 		if (status == PaymentStatus.EXPIRED) {
 			return;
 		}
 
-		if (status != PaymentStatus.READY) {
+		if (status != PaymentStatus.CONFIRMING) {
 			throw new IllegalStateException(
 				"Only READY payment can expire. "
 					+ "paymentId=" + id

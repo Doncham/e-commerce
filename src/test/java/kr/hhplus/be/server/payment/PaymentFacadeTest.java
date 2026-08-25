@@ -18,7 +18,7 @@ import kr.hhplus.be.server.api.payment.request.PaymentGatewayRequest;
 import kr.hhplus.be.server.api.payment.response.PaymentGatewayResponse;
 import kr.hhplus.be.server.application.payment.PaymentFacade;
 import kr.hhplus.be.server.application.payment.PaymentQueryService;
-import kr.hhplus.be.server.application.payment.PaymentService;
+import kr.hhplus.be.server.application.payment.PaymentConfirmCompleteService;
 import kr.hhplus.be.server.application.payment.dto.PaymentAttempt;
 import kr.hhplus.be.server.application.payment.pg.PaymentGatewayType;
 import kr.hhplus.be.server.domain.order.OrderStatus;
@@ -31,7 +31,7 @@ public class PaymentFacadeTest {
 	@InjectMocks
 	private PaymentFacade paymentFacade;
 	@Mock
-	private PaymentService command;
+	private PaymentConfirmCompleteService command;
 	@Mock
 	private PaymentGatewayPort pgPort;
 	@Mock

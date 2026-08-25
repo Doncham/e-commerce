@@ -46,10 +46,10 @@ import kr.hhplus.be.server.infrastructure.persistence.user.UserRepository;
 
 @SpringBootTest
 @Transactional
-class PaymentConfirmServiceIntegrationTest {
+class PaymentConfirmCompleteServiceIntegrationTest {
 
 	@Autowired
-	private PaymentConfirmService paymentConfirmService;
+	private PaymentConfirmCompleteService paymentConfirmCompleteService;
 
 	@Autowired
 	private PaymentCancelRepository paymentCancelRepo;
@@ -106,7 +106,7 @@ class PaymentConfirmServiceIntegrationTest {
 			"단순 변심"
 		);
 
-		paymentConfirmService.prepareOrGetCancelJob(firstRequest);
+		paymentConfirmCompleteService.prepareOrGetCancelJob(firstRequest);
 
 		PaymentCancelRequest secondRequest = cancelRequest(
 			fixture.paymentId(),
@@ -115,7 +115,7 @@ class PaymentConfirmServiceIntegrationTest {
 			"단순 변심"
 		);
 
-		assertThatThrownBy(() -> paymentConfirmService.prepareOrGetCancelJob(secondRequest))
+		assertThatThrownBy(() -> paymentConfirmCompleteService.prepareOrGetCancelJob(secondRequest))
 			.isInstanceOf(DataIntegrityViolationException.class);
 	}
 
@@ -130,7 +130,7 @@ class PaymentConfirmServiceIntegrationTest {
 			10000L
 		);
 
-		PaymentCancelResponse response = paymentConfirmService.completeCancelPayment(paymentCancel.getId());
+		PaymentCancelResponse response = paymentConfirmCompleteService.completeCancelPayment(paymentCancel.getId());
 
 		PaymentCancel reloadedCancel = paymentCancelRepo.findById(paymentCancel.getId()).orElseThrow();
 		List<OrderProduct> linkedProducts = orderProductRepo.findByPaymentCancelId(paymentCancel.getId());
@@ -168,7 +168,7 @@ class PaymentConfirmServiceIntegrationTest {
 
 		PaymentCancel finalPaymentCancel = paymentCancel;
 
-		assertThatThrownBy(() -> paymentConfirmService.completeCancelPayment(finalPaymentCancel.getId()))
+		assertThatThrownBy(() -> paymentConfirmCompleteService.completeCancelPayment(finalPaymentCancel.getId()))
 			.isInstanceOf(PaymentCancelPermanentException.class)
 			.hasMessageContaining("외부 취소가 완료되지 않은 PaymentCancel");
 

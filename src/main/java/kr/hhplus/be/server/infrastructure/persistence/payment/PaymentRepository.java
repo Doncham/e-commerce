@@ -52,4 +52,13 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
 		where p.order.id = :orderId
 	""")
 	Optional<Payment> findByOrderIdForUpdate(Long orderId);
+
+
+	@Query("""
+		select p
+		from Payment p
+		join fetch p.order o
+		where p.id = :paymentId
+""")
+	Optional<Payment> findByIdWithOrder(@Param("paymentId") Long paymentId);
 }

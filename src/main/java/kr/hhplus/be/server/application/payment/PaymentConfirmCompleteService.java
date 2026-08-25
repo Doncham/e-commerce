@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 
 import org.springframework.retry.annotation.Backoff;
 import org.springframework.retry.annotation.Retryable;
@@ -27,6 +28,7 @@ import kr.hhplus.be.server.domain.orderproduct.OrderProduct;
 import kr.hhplus.be.server.domain.payment.Payment;
 import kr.hhplus.be.server.domain.payment.PaymentGatewayStatus;
 import kr.hhplus.be.server.domain.payment.PaymentStatus;
+import kr.hhplus.be.server.domain.payment.dto.GatewayConfirmResult;
 import kr.hhplus.be.server.domain.payment.dto.PaymentCancelJob;
 import kr.hhplus.be.server.domain.payment.dto.PaymentDetailResponse;
 import kr.hhplus.be.server.domain.payment.exception.PaymentNotFoundException;
@@ -38,17 +40,15 @@ import kr.hhplus.be.server.infrastructure.persistence.order.OrderRepository;
 import kr.hhplus.be.server.infrastructure.persistence.orderproduct.OrderProductRepository;
 import kr.hhplus.be.server.infrastructure.persistence.payment.PaymentRepository;
 import kr.hhplus.be.server.infrastructure.persistence.paymentcancel.PaymentCancelRepository;
-import kr.hhplus.be.server.infrastructure.persistence.user.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 @Service
 @RequiredArgsConstructor
 @Slf4j
-public class PaymentConfirmService {
+public class PaymentConfirmCompleteService {
 	private final PaymentRepository paymentRepo;
 	private final OrderRepository orderRepo;
-	private final UserRepository userRepo;
 	private final OrderProductRepository orderProductRepo;
 	private final PaymentCancelRepository paymentCancelRepo;
 	private final PaymentReservationProcessor reservationProcessor;
@@ -58,65 +58,103 @@ public class PaymentConfirmService {
 	private final Clock clock;
 
 
-	
+	@Transactional
+	public PayResponse success(Long orderId, GatewayConfirmResult.Success result) {
+		Order order =
+			orderRepo.findByIdForUpdate(orderId)
+				.orElseThrow();
 
+		Payment payment =
+			paymentRepo.findByOrderIdForUpdate(orderId)
+				.orElseThrow();
+
+		// scheduler / API 재실행에 대한 멱등성
+		if (payment.isSuccess()) {
+			return PayResponse.of(order, payment);
+		}
+
+		if (!payment.isConfirming()) {
+			throw new IllegalStateException(
+				"Payment is not CONFIRMING. "
+					+ "paymentId=" + payment.getId()
+					+ ", status=" + payment.getStatus()
+			);
+		}
+
+		/*
+		 * 혹시 다른 paymentKey 결과를 잘못 적용하는 것 방지
+		 */
+		if (!Objects.equals(
+			payment.getPaymentKey(),
+			result.paymentKey()
+		)) {
+			throw new IllegalStateException(
+				"Payment key mismatch."
+			);
+		}
+
+		// 이거 그럼 예약해제하면서 엔티티도 변경하는건가?
+		reservationProcessor.confirm(order);
+
+		payment.paymentSuccess(
+			result.approvedAt()
+		);
+
+		order.paid();
+
+		return PayResponse.of(order, payment);
+
+	}
 
 	@Transactional
-	@Retryable(
-		retryFor = {
-			org.springframework.dao.CannotAcquireLockException.class,
-			org.springframework.dao.PessimisticLockingFailureException.class,
-		},
-		noRetryFor = {
-			InsufficientCouponStockException.class,
-			CouponExpiredException.class,
-			UserCouponLimitExceededException.class,
-			NotFoundCoupon.class
-		},
-		maxAttempts = 3,
-		backoff = @Backoff(delay = 50, multiplier = 2.0, random = true),
-		exceptionExpression = "@lockRetryPolicy.isMySqlLockWaitTimeout(#root)"
-	)
-	public PayResponse completePayment(Long paymentId, PaymentGatewayResponse pgResp) {
-		Payment payment = paymentRepo.findByIdForUpdate(paymentId)
-			.orElseThrow(() ->
-				new PaymentNotFoundException(ErrorCode.PAYMENT_NOT_FOUND, paymentId));
-		// order 상태를 변경할거니까 락을 걸어서 조회하는건가?
-		Long orderId = payment.getOrder().getId();
-		Order order = orderRepo.findByIdForUpdate(orderId)
-			.orElseThrow(() -> new OrderNotFoundException(ErrorCode.ORDER_NOT_FOUND, orderId));;
+	public PayResponse failure(
+		Long paymentId,
+		GatewayConfirmResult.DefiniteFailure result
+	) {
+		Payment payment =
+			paymentRepo.findByIdForUpdate(paymentId)
+				.orElseThrow();
 
-		// 이미 처리된 결제면 멱등 반환
-		// if(payment.isFinalized()) {
-		// 	return PayResponse.of(order, payment);
-		// }
-		if (pgResp.getStatus() != PaymentGatewayStatus.SUCCESS) {
-			return failPayment(pgResp, payment, order, ReservationReleaseReason.PAYMENT_FAILED);
-		}
-		if (pgResp.getPaidAmount() == null || !pgResp.getPaidAmount().equals(order.getPaymentAmount())) {
-			return failPayment(pgResp, payment, order, ReservationReleaseReason.PAYMENT_FAILED);
+		Order order =
+			orderRepo.findByIdForUpdate(payment.getOrder().getId())
+				.orElseThrow();
+
+		if (payment.getStatus() == PaymentStatus.FAILED) {
+			return PayResponse.of(order, payment);
 		}
 
-		return succeedPayment(pgResp, payment, order, clock);
-	}
-	private PayResponse succeedPayment(PaymentGatewayResponse pgResp, Payment payment, Order order, Clock clock) {
-		LocalDateTime paidAt = LocalDateTime.now(clock);
-		payment.paymentSuccess(paidAt);
+		if (!payment.isConfirming()) {
+			throw new IllegalStateException(
+				"Payment is not CONFIRMING."
+			);
+		}
 
-		reservationProcessor.confirm(order);
-		order.paid();
-		outboxPublisher.publishPaymentSuccess(order, pgResp.getPgTransactionId(), paidAt);
+		reservationProcessor.release(order, ReservationReleaseReason.PAYMENT_FAILED);
+
+		payment.paymentFailed(
+			result.code() + ": " + result.message()
+		);
+
+		order.reopenDraft();
 
 		return PayResponse.of(order, payment);
 	}
 
-	private PayResponse failPayment(PaymentGatewayResponse pgResp, Payment payment, Order order, ReservationReleaseReason reason) {
-		payment.paymentFailed(reason.name());
-		order.failed();
-		reservationProcessor.release(order, reason);
+	@Transactional(readOnly = true)
+	public PayResponse getCurrent(
+		Long paymentId
+	) {
+		// 이거 fetch join 해야하는거 아닌가? DB 한번 더 접근하겠다.
+		Payment payment =
+			paymentRepo.findByIdWithOrder(paymentId)
+				.orElseThrow();
 
-		return PayResponse.of(order, payment);
+		return PayResponse.of(
+			payment.getOrder(),
+			payment
+		);
 	}
+
 
 	@Transactional(readOnly = true)
 	public PaymentDetailResponse getPaymentDetail(Long paymentId) {

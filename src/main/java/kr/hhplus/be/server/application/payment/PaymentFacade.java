@@ -1,66 +1,129 @@
 package kr.hhplus.be.server.application.payment;
 
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
 import kr.hhplus.be.server.api.payment.request.PayRequest;
 import kr.hhplus.be.server.api.payment.request.PayResponse;
-import kr.hhplus.be.server.api.payment.request.PaymentGatewayRequest;
-import kr.hhplus.be.server.api.payment.response.PaymentGatewayResponse;
-import kr.hhplus.be.server.application.order.OrderStatusService;
-import kr.hhplus.be.server.application.payment.dto.PaymentAttempt;
-import kr.hhplus.be.server.application.payment.pg.exception.PaymentGatewayTemporaryException;
-import kr.hhplus.be.server.domain.order.OrderStatus;
-import kr.hhplus.be.server.domain.order.exception.OrderAlreadyPaidOrderException;
+import kr.hhplus.be.server.api.payment.request.PaymentPrepareRequest;
+import kr.hhplus.be.server.api.payment.response.PaymentPrepareResponse;
 import kr.hhplus.be.server.domain.payment.PaymentGatewayPort;
-import kr.hhplus.be.server.domain.payment.exception.AlreadyPaidException;
-import kr.hhplus.be.server.infrastructure.persistence.order.OrderRepository;
+import kr.hhplus.be.server.domain.payment.PaymentGatewayRouter;
+import kr.hhplus.be.server.domain.payment.dto.GatewayConfirmResult;
+import kr.hhplus.be.server.domain.payment.dto.PaymentConfirmCommand;
 import lombok.RequiredArgsConstructor;
 
 @Service
 @RequiredArgsConstructor
-public class PaymentFacade implements PayUseCase{
-	private final PaymentService command;
-	private final PaymentGatewayPort pgPort;
-	private final PaymentQueryService query;
-	private final OrderStatusService orderStatusService;
-	public PayResponse pay(PayRequest req) {
-		Long orderId = req.getOrderId();
-		// 엔티티를 밖으로 빼기 위한 DTO
-		PaymentAttempt pending;
-		try {
-			pending = command.preparePayment(orderId);
-		} catch (DataIntegrityViolationException
-				 | AlreadyPaidException
-				 | OrderAlreadyPaidOrderException e) {
-			return query.findPayResult(orderId);
+public class PaymentFacade {
+
+	private final PaymentPrepareService paymentPrepareService;
+
+	private final PaymentConfirmStartService paymentConfirmStartService;
+
+	private final PaymentConfirmCompleteService paymentConfirmCompleteService;
+
+	private final PaymentGatewayRouter paymentGatewayRouter;
+
+	public PaymentPrepareResponse paymentPrepare(PaymentPrepareRequest request, String idempotencyKey)  {
+		return paymentPrepareService.preparePayment(request, idempotencyKey);
+	}
+	public PayResponse approve(PayRequest request) {
+
+		// TX1
+		// CONFIRMING이 commit된다.
+		ConfirmStartResult confirmStartResult =
+			paymentConfirmStartService.start(
+				request
+			);
+
+		// 이미 SUCCESS
+		if (confirmStartResult.isCompleted()) {
+			return confirmStartResult.getResponse();
 		}
 
-		PaymentGatewayResponse pgResp = null;
-		OrderStatus orderStatus = pending.getOrderStatus();
-		if(orderStatus.equals(OrderStatus.PAYMENT_PENDING)) {
-			try {
-				// pg 호출
-				pgResp = pgPort.requestPayment(
-					PaymentGatewayRequest.forOrderPayment(
-						pending.getOrderId(),
-						pending.getAmount(),
-						pending.getIdempotencyKey()
-					)
-				);
-			} catch (PaymentGatewayTemporaryException e) {
-				throw e;
-			} catch (RuntimeException e) {
-				// adapter가 예외 변환을 못 한 경우에도 일시 장애로 감싼다.
-				throw new PaymentGatewayTemporaryException(
-					"PG 호출 중 알 수 없는 오류가 발생했습니다. paymentId=" + pending.getPaymentId()
-				);
-			}
-			// order 상태 변경 in Tx
-			orderStatusService.pgComplete(pending.getOrderId());
+		// 동일 approval 요청이 이미 처리 중.
+		// 새로운 PG 호출 X
+		if (confirmStartResult.isProcessing()) {
+			return confirmStartResult.getResponse();
 		}
 
-		// tx2: 결과 반영 + 확정/해제 + outbox
-		return command.completePayment(pending.getPaymentId(), pgResp);
+		PaymentConfirmCommand command =
+			confirmStartResult.getCommand();
+
+		PaymentGatewayPort gateway =
+			paymentGatewayRouter.route(
+				command.getGatewayType()
+			);
+
+		/*
+		 * 여기에는 DB transaction이 없다.
+		 */
+		GatewayConfirmResult result =
+			confirmWithSingleRetry(
+				gateway,
+				command
+			);
+
+		/*
+		 * TX2
+		 */
+		if (result
+			instanceof GatewayConfirmResult.Success success) {
+
+			return paymentConfirmCompleteService
+				.success(
+					command.getOrderId(),
+					success
+				);
+		}
+
+		/*
+		 * PG가 "확실히 실패했다"고
+		 * 알려준 경우에만 FAILED.
+		 */
+		if (result
+			instanceof GatewayConfirmResult.DefiniteFailure failure) {
+
+			return paymentConfirmCompleteService
+				.failure(
+					command.getPaymentId(),
+					failure
+				);
+		}
+
+		/*
+		 * retryable/unknown
+		 *
+		 * 절대로 FAILED로 만들지 않는다.
+		 *
+		 * Payment는 TX1에서 저장한
+		 * CONFIRMING 그대로 남는다.
+		 *
+		 * 이후 scheduler가 처리.
+		 */
+		return paymentConfirmCompleteService
+			.getCurrent(command.getPaymentId());
+	}
+
+	private GatewayConfirmResult confirmWithSingleRetry(
+		PaymentGatewayPort gateway,
+		PaymentConfirmCommand command
+	) {
+		GatewayConfirmResult first =
+			gateway.confirm(command);
+
+		if (!(first instanceof GatewayConfirmResult.RetryableFailure)) {
+			return first;
+		}
+		// 여기는 Retryable함.
+		/*
+		 * 동일 paymentKey
+		 * 동일 pgOrderId
+		 * 동일 amount
+		 * 동일 confirmIdempotencyKey
+		 *
+		 * 반드시 동일 요청으로 retry.
+		 */
+		return gateway.confirm(command);
 	}
 }
