@@ -18,23 +18,23 @@ public class ActiveCouponRegistry {
 	private final StringRedisTemplate redis;
 
 	public List<Long> getActiveCouponIds() {
-		Set<String> members = redis.opsForSet().members(activeKey());
-		if (members == null || members.isEmpty()) return List.of();
+		Set<String> userSet = redis.opsForSet().members(activeKey());
+		if (userSet == null || userSet.isEmpty()) return List.of();
 
-		List<Long> ids = new ArrayList<>(members.size());
-		for (String s : members) {
-			if (s == null || s.isBlank()) continue;
+		List<Long> users = new ArrayList<>(userSet.size());
+		for (String user : userSet) {
+			if (user == null || user.isBlank()) continue;
 			try {
-				long id = Long.parseLong(s);
-				if (id > 0) ids.add(id);
-			} catch (Exception ignore) {
-			}
+				long id = Long.parseLong(user);
+				if (id > 0) users.add(id);
+			} catch (Exception ignore) {}
 		}
-		return ids;
+		return users;
 	}
 
 	// 이벤트 시작 시 등록
 	public void addActiveCoupon(long couponId) {
+		// 이벤트 중인 쿠폰 등록
 		redis.opsForSet().add(activeKey(), String.valueOf(couponId));
 		redis.expire(activeKey(), ACTIVE_TTL);
 	}

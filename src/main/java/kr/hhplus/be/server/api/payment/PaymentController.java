@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import kr.hhplus.be.server.api.payment.request.PayRequest;
 import kr.hhplus.be.server.api.payment.request.PayResponse;
-import kr.hhplus.be.server.application.payment.PaymentService;
+import kr.hhplus.be.server.application.payment.PaymentConfirmCompleteService;
 import kr.hhplus.be.server.application.payment.PaymentFacade;
 import kr.hhplus.be.server.domain.payment.dto.PaymentDetailResponse;
 import lombok.RequiredArgsConstructor;
@@ -20,17 +20,17 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class PaymentController {
 	private final PaymentFacade paymentFacade;
-	private final PaymentService paymentService;
+	private final PaymentConfirmCompleteService paymentConfirmCompleteService;
 
 	@PostMapping("/create")
 	public ResponseEntity<PayResponse> createPayment(@RequestBody PayRequest request) {
-		PayResponse response = paymentFacade.pay(request);
+		PayResponse response = paymentFacade.approve(request);
 		return ResponseEntity.ok(response);
 	}
 
 	@GetMapping("/{paymentId}")
 	public ResponseEntity<PaymentDetailResponse> getPaymentDetail(@PathVariable Long paymentId) {
-		return ResponseEntity.ok(paymentService.getPaymentDetail(paymentId));
+		return ResponseEntity.ok(paymentConfirmCompleteService.getPaymentDetail(paymentId));
 	}
 
 }
