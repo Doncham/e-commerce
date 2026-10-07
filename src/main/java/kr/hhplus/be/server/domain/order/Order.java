@@ -192,6 +192,7 @@ public class Order extends BaseTimeEntity {
 			);
 		}
 
+		// 검증 코드 넣어야할듯? paymentAmount를 그대로 넣는건 좀 위험하잖아.
 		this.couponDiscountTotal =
 			couponDiscountTotal;
 

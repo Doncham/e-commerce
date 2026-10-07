@@ -12,8 +12,6 @@ import org.springframework.stereotype.Component;
 import kr.hhplus.be.server.api.order.request.OrderDraftItemRequest;
 import kr.hhplus.be.server.domain.cartItem.CartItem;
 import kr.hhplus.be.server.domain.inventory.Inventory;
-import kr.hhplus.be.server.domain.inventory.exception.InSufficientStockException;
-import kr.hhplus.be.server.domain.inventory.exception.NotFoundInventoryException;
 import kr.hhplus.be.server.domain.orderproduct.OrderProduct;
 import kr.hhplus.be.server.exception.BusinessException;
 import kr.hhplus.be.server.exception.ErrorCode;

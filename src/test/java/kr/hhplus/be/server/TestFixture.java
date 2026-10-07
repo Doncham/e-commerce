@@ -204,8 +204,8 @@ public final class TestFixture {
 		return Payment.createReady(order, amount, PaymentGatewayType.TOSS, UUID.randomUUID().toString(), LocalDateTime.now());
 	}
 
-	public static Payment successPayment(Order order, Long amount, String uuid) {
-		Payment p = Payment.createReady(order, amount,PaymentGatewayType.TOSS,uuid, LocalDateTime.now());
+	public static Payment successPayment(Order order, Long amount, String idempotencyKey) {
+		Payment p = Payment.createReady(order, amount,PaymentGatewayType.TOSS,idempotencyKey, LocalDateTime.now());
 		p.paymentSuccess(now());
 		return p;
 	}

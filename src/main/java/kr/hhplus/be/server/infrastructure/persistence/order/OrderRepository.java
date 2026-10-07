@@ -17,7 +17,7 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
 	@Query("SELECT o FROM Order o WHERE o.id = :id")
 	Optional<Order> findByIdForUpdate(@Param("id") Long id);
 
-	Optional<Order> findByUserIdAndCheckoutId(Long id, String checkoutId);
+	Optional<Order> findByUserIdAndOrderSessionId(Long id, String checkoutId);
 
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("""

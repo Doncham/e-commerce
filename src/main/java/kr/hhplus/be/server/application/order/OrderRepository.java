@@ -8,7 +8,7 @@ public interface OrderRepository {
 	Order loadOrderForUpdate(Long orderId);
 	Order save(Order order);
 
-	Optional<Order> findByUserIdAndIdempotencyKey(Long userId, String idempotencyKey);
+	Optional<Order> findByUserIdAndOrderSessionId(Long userId, String idempotencyKey);
 
 	Order saveAndFlush(Order draft);
 }

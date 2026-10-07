@@ -27,8 +27,8 @@ public class OrderJpaAdapter implements OrderRepository {
 	}
 
 	@Override
-	public Optional<Order> findByUserIdAndIdempotencyKey(Long userId, String idempotencyKey) {
-		return orderRepository.findByUserIdAndCheckoutId(userId, idempotencyKey);
+	public Optional<Order> findByUserIdAndOrderSessionId(Long userId, String idempotencyKey) {
+		return orderRepository.findByUserIdAndOrderSessionId(userId, idempotencyKey);
 	}
 
 	@Override

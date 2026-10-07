@@ -43,10 +43,7 @@ public class OrderCommandService implements OrderUseCase {
 		// update 로직이라서 논리적으로 같은 요청이면 update 시 결과는 항상 같음
 		// 요청 A와 요청 B가 처음 조회 시 결과 없음을 조회하고 둘 다 createOrderDraft로 order 생성 -> 유니크 제약 걸림.
 		// Facade에서 잡아서 처리.
-		Order order = findOrCreateOrder(
-			userId,
-			request.getOrderSessionId()
-		);
+		Order order = findOrCreateOrder(userId, request.getOrderSessionId());
 
 		// draft -> 그냥 수정
 		// payment_pending -> 예약 해제 후 수정
@@ -57,7 +54,7 @@ public class OrderCommandService implements OrderUseCase {
 			request.getAddressId()
 		);
 
-		// orderProduct 뽑아오면서 검증하나보네
+		// orderProduct 뽑아오면서 검증
 		List<OrderProduct> orderProducts =
 			orderDraftItemResolver.resolve(
 				userId,
@@ -70,8 +67,7 @@ public class OrderCommandService implements OrderUseCase {
 			shippingInfo
 		);
 
-		// 미친 order에만 저장하는데 orderProduct는 안저장함?
-
+		orderRepo.save(order);
 		return OrderDraftResponse.from(order);
 	}
 
@@ -126,12 +122,10 @@ public class OrderCommandService implements OrderUseCase {
 				)
 			);
 
-		Order order = Order.createDraft(
+		return Order.createDraft(
 			user,
 			orderSessionId
 		);
-
-		return orderRepo.save(order);
 	}
 
 

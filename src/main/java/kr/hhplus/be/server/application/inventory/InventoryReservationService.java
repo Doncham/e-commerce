@@ -55,7 +55,7 @@ public class InventoryReservationService {
 					InventoryReserveStatus.RESERVED
 				);
 
-		if (reserves.isEmpty()) return; // 멱등/재시도 안전
+		if (reserves.isEmpty()) return;
 
 		List<Long> invIds = reserves.stream()
 			.map(InventoryReservation::getInventoryId)

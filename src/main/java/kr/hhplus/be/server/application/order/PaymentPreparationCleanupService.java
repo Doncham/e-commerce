@@ -18,16 +18,13 @@ public class PaymentPreparationCleanupService {
 
 	private final PaymentRepository paymentRepository;
 
-	private final InventoryReservationService
-		inventoryReservationService;
+	private final InventoryReservationService inventoryReservationService;
 
 	// private final CouponReservationService
 	// 	couponReservationService;
 
-	private final PointReservationService
-		pointReservationService;
+	private final PointReservationService pointReservationService;
 
-	// ✅ 굳이 @tx를 써줘야 하나? 상위에서 쓰는거 같이 쓸텐데
 	public void cleanupForOrderChange(Order order) {
 		Payment payment = paymentRepository
 			// 활성 Payment 가져오던건데 이제는 걍 가져오면 됨. 1:1
@@ -38,7 +35,7 @@ public class PaymentPreparationCleanupService {
 						+ "orderId=" + order.getId()
 				)
 			);
-		// 이거는 스케줄러가 처리해야하는 영역? or 재시도는 아마 다 실패한거겠지
+		// 이거는 스케줄러가 처리해야하는 영역
 		if (payment.isConfirming()) {
 			throw BusinessException.of(
 				ErrorCode.PAYMENT_CONFIRMING,
