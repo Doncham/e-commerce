@@ -64,10 +64,7 @@ public class PaymentPrepareService {
 
 		// 4.논리적으로 동일한 요청이라면(IdempotencyKey가 동일)
 		// 예약을 다시 잡지 않고 기존 결과 반환
-		if (isSamePrepareRetry(
-			payment,
-			idempotencyKey
-		)) {
+		if (isSamePrepareRetry(payment, idempotencyKey)) {
 			return PaymentPrepareResponse.from(
 				payment
 			);
@@ -80,8 +77,7 @@ public class PaymentPrepareService {
 		 * 6. 재고 예약
 		 *
 		 * 이미 동일 Order에 RESERVED 상태의 재고가 존재한다면
-		 * 다시 reserved를 증가시키면 안 된다.
-		 *
+		 * 추가로 reserved를 증가시키면 안 된다.
 		 * reserveOrKeep()이 이 판단을 책임지게 한다.
 		 */
 		inventoryReservationService
@@ -97,10 +93,7 @@ public class PaymentPrepareService {
 		 *   기존 예약 해제 → 새 금액 예약
 		 */
 		long reservedPointAmount = pointReservationService
-				.reserveOrReplace(
-					order,
-					request.getPointUseAmount()
-				);
+				.reserveOrReplace(order, request.getPointUseAmount());
 
 		/*
 		 * 8. 최종 PG 결제 금액 계산
@@ -109,8 +102,7 @@ public class PaymentPrepareService {
 		 *
 		 * 상품 총액 - 사용 포인트
 		 */
-		long paymentAmount =
-			calculatePaymentAmount(
+		long paymentAmount = calculatePaymentAmount(
 				order.getItemTotal(),
 				reservedPointAmount
 			);
@@ -183,7 +175,7 @@ public class PaymentPrepareService {
 		// INVALIDATED/FAILED/EXPIRED 상태가
 		// 우연히 같은 key를 가진다고 멱등처리 해주면 안됨.
 		return payment.isReady()
-			&& payment.hasSameIdempotencyKey(
+			&& payment.hasSamePrepareIdempotencyKey(
 			idempotencyKey
 		);
 	}

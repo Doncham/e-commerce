@@ -39,17 +39,7 @@ import kr.hhplus.be.server.infrastructure.persistence.orderproduct.OrderProductR
 import kr.hhplus.be.server.infrastructure.persistence.product.ProductRepository;
 import kr.hhplus.be.server.infrastructure.persistence.user.UserRepository;
 
-/**
- * 기존 TestFixture와 test 프로필을 사용하는 핵심 통합 테스트 5개.
- * 테스트에 @Transactional을 붙이지 않아 Service 커밋 후 DB를 조회한다.
- * 주문의 LAZY 컬렉션을 읽지 않고 OrderProductRepository로 상품을 따로 조회한다.
- *
- * Repository는 JpaRepository의 기본 CRUD를 제공한다고 가정한다.
- * CartRepository/ProductRepository/OrderProductRepository는 실제 패키지에 맞춘다.
- * findAll 후 필터링은 소량의 테스트 데이터용이다. 운영 조회 방식으로 사용하지 않는다.
- * 유니크 제약 검증은 멀티 인스턴스의 락/재시도 검증을 대신하지 않는다.
- * 재고 부족은 저장 전 검증 실패를 확인하며 INSERT 이후 롤백 테스트는 아니다.
- */
+
 @SpringBootTest
 @ActiveProfiles("test")
 class OrderCommandServiceIntegrationTest {

@@ -74,9 +74,7 @@ public class PointReservation extends BaseTimeEntity {
 	 * 실제로 RESERVED → RELEASED 전이가 일어나면 true.
 	 * 이미 RELEASED라면 멱등 처리를 위해 false.
 	 */
-	public boolean release(
-		ReservationReleaseReason reason
-	) {
+	public boolean release(ReservationReleaseReason reason) {
 		if (status == PointReserveStatus.RELEASED) {
 			return false;
 		}

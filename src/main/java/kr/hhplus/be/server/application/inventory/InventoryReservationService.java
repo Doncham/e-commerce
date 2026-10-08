@@ -121,9 +121,7 @@ public class InventoryReservationService {
 		}
 
 		// 결제 준비 단계에서 CONFIRMED 예약이 존재하면 비정상
-		if (reservations.stream()
-			.anyMatch(InventoryReservation::isConfirmed)) {
-
+		if (reservations.stream().anyMatch(InventoryReservation::isConfirmed)) {
 			throw new IllegalStateException(
 				"Confirmed inventory reservation exists "
 					+ "during payment preparation. "
@@ -138,8 +136,7 @@ public class InventoryReservationService {
 		 * 과거 RELEASED 예약은 무시하고,
 		 * 현재 살아 있는 RESERVED 예약만 비교한다.
 		 */
-		Map<Long, Long> reservedQtyByProductId =
-			reservations.stream()
+		Map<Long, Long> reservedQtyByProductId = reservations.stream()
 				.filter(InventoryReservation::isReserved)
 				.collect(Collectors.toMap(
 					InventoryReservation::getProductId,
@@ -148,8 +145,7 @@ public class InventoryReservationService {
 
 
 		// 2. 기존 예약과 현재 주문 상태가 같음 -> return
-		if (requiredQtyByProductId
-			.equals(reservedQtyByProductId)) {
+		if (requiredQtyByProductId.equals(reservedQtyByProductId)) {
 			return;
 		}
 
@@ -172,16 +168,11 @@ public class InventoryReservationService {
 	}
 
 
-	private void reserveNew(
-		Order order
-	) {
-		Map<Long, Long> qtyByProductId =
-			getOrderQtyByProductId(order);
+	private void reserveNew(Order order) {
+		Map<Long, Long> qtyByProductId = getOrderQtyByProductId(order);
 
 		List<Inventory> inventories =
-			findInventoriesForUpdate(
-				qtyByProductId.keySet()
-			);
+			findInventoriesForUpdate(qtyByProductId.keySet());
 
 		// 재고 검증하기
 		validateAvailableStocks(
@@ -194,11 +185,9 @@ public class InventoryReservationService {
 		 */
 		for (Inventory inventory : inventories) {
 
-			Long productId =
-				inventory.getProduct().getId();
+			Long productId = inventory.getProduct().getId();
 
-			long qty =
-				qtyByProductId.get(productId);
+			long qty = qtyByProductId.get(productId);
 
 			inventory.reserveStock(qty);
 
@@ -229,13 +218,10 @@ public class InventoryReservationService {
 		 * B -> 2
 		 * C -> 1
 		 */
-		Map<Long, Long> qtyByProductId =
-			getOrderQtyByProductId(order);
+		Map<Long, Long> qtyByProductId = getOrderQtyByProductId(order);
 
 		List<Inventory> inventories =
-			findInventoriesForUpdate(
-				qtyByProductId.keySet()
-			);
+			findInventoriesForUpdate(qtyByProductId.keySet());
 
 		/*
 		 * 과거 예약을 productId 기준으로 찾기 쉽게 변경.
@@ -243,8 +229,7 @@ public class InventoryReservationService {
 		 * A -> RELEASED reservation
 		 * B -> RELEASED reservation
 		 */
-		Map<Long, InventoryReservation>
-			reservationByProductId =
+		Map<Long, InventoryReservation> reservationByProductId =
 			reservations.stream()
 				.collect(Collectors.toMap(
 					InventoryReservation::getProductId,
@@ -252,8 +237,7 @@ public class InventoryReservationService {
 				));
 
 		/*
-		 * 기존 예약을 RELEASE한 이후
-		 * 다른 주문이 재고를 가져갔을 수 있으므로
+		 * 기존 예약을 RELEASE한 이후, 다른 주문이 재고를 가져갔을 수 있으므로
 		 * 현재 시점 재고를 다시 검증한다.
 		 */
 		validateAvailableStocks(

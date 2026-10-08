@@ -53,18 +53,15 @@ public class PointReservationService {
 				.findByOrderIdForUpdate(order.getId())
 				.orElse(null);
 
-		/*
-		 * 사용 포인트가 없어서 애초에 예약이 생성되지 않은 정상 상황
-		 */
 		if (reservation == null) {
+			// 사용 포인트가 없어서 애초에 예약이 생성되지 않은 정상 상황
 			if (order.getPointUsedTotal() == 0L) {
 				return;
 			}
 
-			/*
-			 * Order에는 사용 포인트가 기록됐는데
-			 * PointReservation이 없는 내부 정합성 오류
-			 */
+
+			// Order에는 사용 포인트가 기록됐는데
+			// PointReservation이 없는 내부 정합성 오류
 			throw new IllegalStateException(
 				"Point reservation does not exist. "
 					+ "orderId=" + order.getId()
@@ -82,6 +79,7 @@ public class PointReservationService {
 		 */
 		boolean released = reservation.release(reason);
 
+		// 멱등 처리
 		if (!released) {
 			return;
 		}
@@ -123,14 +121,14 @@ public class PointReservationService {
 		Order order,
 		PointReservation reservation
 	) {
-		Long orderUserId =
+		Long userId =
 			order.getUser().getId();
 
-		if (!reservation.belongsTo(orderUserId)) {
+		if (!reservation.belongsTo(userId)) {
 			throw new IllegalStateException(
 				"Point reservation user mismatch. "
 					+ "orderId=" + order.getId()
-					+ ", orderUserId=" + orderUserId
+					+ ", orderUserId=" + userId
 					+ ", reservationUserId="
 					+ reservation.getUserId()
 			);
@@ -140,7 +138,7 @@ public class PointReservationService {
 
 	// 1. reservation 없음 → 새로 예약
 	// 2. 요청 = 0 → 기존 예약 해제
-	// 3. CONFIRMED → 변경 불가
+	// 3. CONFIRMED → 변경 불가, 정합성 깨진 상태
 	// 4. RESERVED + 같은 금액 → 유지
 	// 5. 나머지
 	// → 기존 예약 해제
@@ -195,40 +193,28 @@ public class PointReservationService {
 		// 포인트를 안쓰기로 결정했는데 이전 예약이 존재하는 상황
 		// 이전 예약을 해제 -> 포인트도 복구
 		if (pointUseAmount == 0L) {
-			if (reservation.release(
-				ReservationReleaseReason.PAYMENT_REPREPARED
-			)) {
+			if (reservation.release(ReservationReleaseReason.PAYMENT_REPREPARED)) {
 				Point point = getPointForUpdate(userId);
 
-				point.releaseReserve(
-					reservation.getAmount()
-				);
+				point.releaseReserve(reservation.getAmount());
 			}
 			return 0L;
 		}
 
-
 		// 이전 예약이 존재 + 포인트 사용량의 변화가 없는 경우 -> 별도 예약 x
 		if (reservation.isReserved() &&
-			Objects.equals(
-				reservation.getAmount(),
-				pointUseAmount
-			)
+			Objects.equals(reservation.getAmount(), pointUseAmount)
 		) {
 			return pointUseAmount;
 		}
-
-
 
 		Point point = getPointForUpdate(userId);
 		// 기존 RESERVED라면 먼저 해제한다.
 		// RELEASED라면 false이므로 아무것도 하지 않는다.
 		if (reservation.release(
-			ReservationReleaseReason.PAYMENT_REPREPARED
-		)) {
-			point.releaseReserve(
-				reservation.getAmount()
-			);
+			ReservationReleaseReason.PAYMENT_REPREPARED)
+		) {
+			point.releaseReserve(reservation.getAmount());
 		}
 
 		// 새로운 예약이 가능한지 검증

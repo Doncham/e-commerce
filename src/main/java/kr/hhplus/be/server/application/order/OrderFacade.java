@@ -33,7 +33,7 @@ public class OrderFacade {
 		return ConstraintViolationUtils
 			.hasConstraint(
 				e,
-				"ux_order_user_checkout"
+				"ux_userid_and_ordersessionid"
 			);
 	}
 }

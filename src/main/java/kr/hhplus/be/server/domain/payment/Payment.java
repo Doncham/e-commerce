@@ -28,11 +28,6 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Table(
 	uniqueConstraints = {
-		// 와 이거는 유니크 제약이 아니라 인덱스를 만들고 싶었던건데 엄청난 실수..
-		// @UniqueConstraint(
-		// 	name = "uk_payment_paid_at",
-		// 	columnNames = "paid_at"
-		// ),
 		@UniqueConstraint(
 			name = "ux_payment_pg_order_id",
 			columnNames = "pg_order_id"
@@ -86,8 +81,11 @@ public class Payment extends BaseTimeEntity {
 	private LocalDateTime expiresAt;
 
 	// /payment/prepare 요청 멱등키
-	@Column(name = "confirm_idempotency_key", nullable = false)
+	@Column(name = "confirm_idempotency_key")
 	private String confirmIdempotencyKey;
+
+	@Column(name = "prepare_idempotency_key", nullable = false)
+	private String prepareIdempotencyKey;
 
 	@Column(name = "confirming_at")
 	private LocalDateTime confirmingAt;
@@ -123,7 +121,7 @@ public class Payment extends BaseTimeEntity {
 		this.order = order;
 		this.amount = amount;
 		this.gatewayType = gatewayType;
-		this.confirmIdempotencyKey = idemKey;
+		this.prepareIdempotencyKey = idemKey;
 		this.expiresAt = expiresAt;
 
 		this.pgOrderId = generatePgOrderId();
@@ -270,11 +268,15 @@ public class Payment extends BaseTimeEntity {
 		this.pgOrderId = generatePgOrderId();
 
 		this.amount = amount;
-		this.confirmIdempotencyKey = idempotencyKey;
+		this.prepareIdempotencyKey = idempotencyKey;
 		this.gatewayType = gatewayType;
 		this.expiresAt = expiresAt;
 
 		// 이전 결제 시도에 종속되는 값을 초기화
+		this.confirmIdempotencyKey = null;
+		this.confirmingAt = null;
+		this.reconcileAttemptCount = 0;
+		this.nextReconcileAt = null;
 		this.paymentKey = null;
 		this.failReason = null;
 		this.paidAt = null;
@@ -315,8 +317,8 @@ public class Payment extends BaseTimeEntity {
 		);
 	}
 
-	public boolean hasSameIdempotencyKey(String idempotencyKey) {
-		return Objects.equals(this.confirmIdempotencyKey, idempotencyKey);
+	public boolean hasSamePrepareIdempotencyKey(String idempotencyKey) {
+		return Objects.equals(this.prepareIdempotencyKey, idempotencyKey);
 	}
 
 	public boolean isSuccess() {

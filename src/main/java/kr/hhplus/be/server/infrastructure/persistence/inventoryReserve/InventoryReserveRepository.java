@@ -32,5 +32,5 @@ public interface InventoryReserveRepository extends JpaRepository<InventoryReser
 			where ir.orderId = :orderId 
 			order by ir.inventoryId asc
 """)
-	List<InventoryReservation> findByOrderIdForUpdate(Long id);
+	List<InventoryReservation> findByOrderIdForUpdate(@Param("orderId") Long id);
 }
