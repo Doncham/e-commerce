@@ -1,6 +1,5 @@
 package kr.hhplus.be.server.api.payment.request;
 
-import kr.hhplus.be.server.application.payment.pg.PaymentGatewayType;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 

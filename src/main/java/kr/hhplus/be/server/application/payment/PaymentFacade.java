@@ -6,8 +6,8 @@ import kr.hhplus.be.server.api.payment.request.PayRequest;
 import kr.hhplus.be.server.api.payment.request.PayResponse;
 import kr.hhplus.be.server.api.payment.request.PaymentPrepareRequest;
 import kr.hhplus.be.server.api.payment.response.PaymentPrepareResponse;
+import kr.hhplus.be.server.infrastructure.persistence.pg.toss.PaymentGatewayRouter;
 import kr.hhplus.be.server.domain.payment.PaymentGatewayPort;
-import kr.hhplus.be.server.domain.payment.PaymentGatewayRouter;
 import kr.hhplus.be.server.domain.payment.dto.GatewayConfirmResult;
 import kr.hhplus.be.server.domain.payment.dto.PaymentConfirmCommand;
 import lombok.RequiredArgsConstructor;
@@ -32,9 +32,7 @@ public class PaymentFacade {
 		// TX1
 		// CONFIRMING이 commit된다.
 		ConfirmStartResult confirmStartResult =
-			paymentConfirmStartService.start(
-				request
-			);
+			paymentConfirmStartService.start(request);
 
 		// 이미 SUCCESS
 		if (confirmStartResult.isCompleted()) {
@@ -51,44 +49,36 @@ public class PaymentFacade {
 			confirmStartResult.getCommand();
 
 		PaymentGatewayPort gateway =
-			paymentGatewayRouter.route(
-				command.getGatewayType()
-			);
+			paymentGatewayRouter.route(command.getGatewayType());
 
 		/*
+		 * PG 호출
 		 * 여기에는 DB transaction이 없다.
 		 */
 		GatewayConfirmResult result =
-			confirmWithSingleRetry(
-				gateway,
-				command
-			);
+			confirmWithSingleRetry(gateway, command);
 
 		/*
 		 * TX2
 		 */
-		if (result
-			instanceof GatewayConfirmResult.Success success) {
-
+		if (result instanceof GatewayConfirmResult.Success success) {
 			return paymentConfirmCompleteService
-				.success(
-					command.getOrderId(),
-					success
-				);
+				.success(command.getOrderId(), success);
 		}
 
 		/*
 		 * PG가 "확실히 실패했다"고
 		 * 알려준 경우에만 FAILED.
 		 */
-		if (result
-			instanceof GatewayConfirmResult.DefiniteFailure failure) {
+		if (result instanceof GatewayConfirmResult.DefiniteFailure failure) {
+			return paymentConfirmCompleteService
+				.failure(command.getPaymentId(), failure);
+		}
+
+		if (result instanceof GatewayConfirmResult.Expired expired) {
 
 			return paymentConfirmCompleteService
-				.failure(
-					command.getPaymentId(),
-					failure
-				);
+				.expired(command.getPaymentId(), expired);
 		}
 
 		/*
@@ -109,21 +99,13 @@ public class PaymentFacade {
 		PaymentGatewayPort gateway,
 		PaymentConfirmCommand command
 	) {
-		GatewayConfirmResult first =
-			gateway.confirm(command);
+		GatewayConfirmResult first = gateway.confirm(command);
 
 		if (!(first instanceof GatewayConfirmResult.RetryableFailure)) {
 			return first;
 		}
 		// 여기는 Retryable함.
-		/*
-		 * 동일 paymentKey
-		 * 동일 pgOrderId
-		 * 동일 amount
-		 * 동일 confirmIdempotencyKey
-		 *
-		 * 반드시 동일 요청으로 retry.
-		 */
+		// 동일 paymentKey, pgOrderId, amount, confirmIdempotencyKey로 retry
 		return gateway.confirm(command);
 	}
 }

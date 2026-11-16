@@ -102,6 +102,8 @@ public class PaymentConfirmCompleteService {
 
 		order.paid();
 
+		// 결제 성공 Outbox 이벤트 insert
+
 		return PayResponse.of(order, payment);
 
 	}
@@ -138,6 +140,62 @@ public class PaymentConfirmCompleteService {
 		order.reopenDraft();
 
 		return PayResponse.of(order, payment);
+	}
+
+	@Transactional
+	public PayResponse expired(
+		Long paymentId,
+		GatewayConfirmResult.Expired result
+	) {
+		Payment payment =
+			paymentRepo.findByIdForUpdate(paymentId)
+				.orElseThrow();
+
+		Order order =
+			orderRepo.findByIdForUpdate(
+					payment.getOrder().getId()
+				)
+				.orElseThrow();
+
+		if (payment.getStatus()
+			== PaymentStatus.EXPIRED) {
+
+			return PayResponse.of(
+				order,
+				payment
+			);
+		}
+
+		if (!payment.isConfirming()) {
+			throw new IllegalStateException(
+				"Payment is not CONFIRMING. "
+					+ "paymentId=" + payment.getId()
+					+ ", status=" + payment.getStatus()
+			);
+		}
+
+		log.info("Payment is EXPIRED. "
+					+ "paymentId=" + payment.getId()
+					+ ", message" + result.message()
+		);
+
+		reservationProcessor.release(
+			order,
+			ReservationReleaseReason.PAYMENT_EXPIRED
+		);
+
+		// payment.expired(
+		// 	result.code()
+		// 		+ ": "
+		// 		+ result.message()
+		// );
+
+		order.reopenDraft();
+
+		return PayResponse.of(
+			order,
+			payment
+		);
 	}
 
 	@Transactional(readOnly = true)

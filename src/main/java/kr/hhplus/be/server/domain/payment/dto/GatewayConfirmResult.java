@@ -19,6 +19,11 @@ public sealed interface GatewayConfirmResult {
 		String message
 	) implements GatewayConfirmResult {}
 
+	record Expired(
+		String code,
+		String message
+	) implements GatewayConfirmResult {}
+
 	record Unknown(
 		String message
 	) implements GatewayConfirmResult {}

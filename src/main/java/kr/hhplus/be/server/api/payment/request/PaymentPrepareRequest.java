@@ -32,11 +32,13 @@ public class PaymentPrepareRequest {
 
 	@Builder
 	public PaymentPrepareRequest (
+		Long userId,
 		Long orderId,
 		Long pointUseAmount,
 		List<CouponSelectionRequest> couponSelectionList,
 		PaymentGatewayType gatewayType
 	) {
+		this.userId = userId;
 		this.orderId = orderId;
 		this.pointUseAmount = pointUseAmount;
 		this.couponSelectionRequestList = couponSelectionList;

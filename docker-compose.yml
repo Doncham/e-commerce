@@ -11,7 +11,7 @@ services:
       MYSQL_ROOT_PASSWORD: 1234
       MYSQL_DATABASE: ecdb
     volumes:
-      - ecdb_mysql_data:/var/lib/mysql
+      - mysql_data:/var/lib/mysql
       - ./mysql/primary/my.cnf:/etc/mysql/conf.d/my.cnf
     networks:
       - app-net
@@ -210,8 +210,7 @@ services:
 
 
 volumes:
-  ecdb_mysql_data:
-    external: true
+  mysql_data:
   replica1_mysql_data:
   replica2_mysql_data:
   grafana-storage:

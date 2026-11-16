@@ -45,12 +45,14 @@ public enum ErrorCode {
 	PAYMENT_NOT_PREPARABLE(HttpStatus.CONFLICT, "PAYMENT_005", "결제 준비를 할 수 없는 상태입니다."),
 	ANOTHER_PAYMENT_CONFIRMING(HttpStatus.CONFLICT, "PAYMENT_006", "다른 결제가 진행중입니다."),
 	PAYMENT_NOT_CONFIRMABLE(HttpStatus.CONFLICT, "PAYMENT_007", "현재 결제는 승인할 수 없는 상태입낟."),
+	PAYMENT_CONSISTENCY_ERROR(HttpStatus.CONFLICT, "PAYMENT_007", "현재 결제와 주문의 정합성이 깨진 상태 입니다."),
 	// 429 Too Many Request (락 획득 실패)
 	COUPON_ISSUE_BUSY(HttpStatus.TOO_MANY_REQUESTS, "COUPON_004","쿠폰 발급락 획득 실패"),
 
 	// 503 Service Unavailable, 외부 결제 시스템 일시 장애
 	PAYMENT_CANCEL_FAILED(HttpStatus.SERVICE_UNAVAILABLE, "PG_002","PG payment cancel 실패"),
 	PAYMENT_GATEWAY_TEMPORARILY_STOP(HttpStatus.SERVICE_UNAVAILABLE, "PG_003","PG 서버에 잠깐 오류 발생");
+
 
 
 

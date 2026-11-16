@@ -11,4 +11,6 @@ public interface UserCouponRepository extends JpaRepository<UserCoupon, Long> {
 	Long countAllByUserIdAndCouponId(Long userId, Long couponId);
 
 	Long countByCouponId(Long couponId);
+
+	boolean existsByCouponIdAndUserId(long couponId, long userId);
 }
