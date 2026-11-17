@@ -12,7 +12,7 @@ import lombok.extern.slf4j.Slf4j;
 public class CouponIssueProcessor {
 
 	private final CouponIssueTxService issueService;
-	private final CouponRequestStore requestStore;
+	private final CouponClaimService couponClaimService;
 
 	public void process(long couponId, long userId) {
 		try {
@@ -54,7 +54,7 @@ public class CouponIssueProcessor {
 
 		try {
 			// score 1로 변경
-			requestStore.complete(couponId, userId);
+			couponClaimService.complete(couponId, userId);
 
 		} catch (Exception e) {
 

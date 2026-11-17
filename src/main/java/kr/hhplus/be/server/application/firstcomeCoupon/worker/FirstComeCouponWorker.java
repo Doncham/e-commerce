@@ -9,7 +9,7 @@ import org.springframework.stereotype.Component;
 
 import kr.hhplus.be.server.application.firstcomeCoupon.CouponIssueProcessor;
 import kr.hhplus.be.server.application.firstcomeCoupon.CouponRedisKeys;
-import kr.hhplus.be.server.application.firstcomeCoupon.CouponRequestStore;
+import kr.hhplus.be.server.application.firstcomeCoupon.CouponClaimService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -20,7 +20,7 @@ public class FirstComeCouponWorker {
 	private static final int CLAIM_SIZE = 100;
 
 	private final StringRedisTemplate redis;
-	private final CouponRequestStore couponRequestStore;
+	private final CouponClaimService couponClaimService;
 	private final CouponIssueProcessor couponIssueProcessor;
 
 	@Scheduled(fixedDelay = 1000)
@@ -34,19 +34,24 @@ public class FirstComeCouponWorker {
 			long couponId = Long.parseLong(couponIdValue);
 
 			List<String> claimedUsers =
-				couponRequestStore.claim(
+				couponClaimService.claim(
 					couponId,
 					CLAIM_SIZE
 				);
 
 			for (String userIdValue : claimedUsers) {
-
-				long userId = Long.parseLong(userIdValue);
-
-				couponIssueProcessor.process(
-					couponId,
-					userId
-				);
+				// 예상치 못한 예외가 다른 유저의 쿠폰 발급을 막지 않도록 try-catch 처리.
+				try {
+					long userId = Long.parseLong(userIdValue);
+					couponIssueProcessor.process(couponId, userId);
+				} catch (Exception e) {
+					log.error(
+						"Unexpected coupon processing failure. couponId={}, userId={}",
+						couponId,
+						userIdValue,
+						e
+					);
+				}
 			}
 		}
 
