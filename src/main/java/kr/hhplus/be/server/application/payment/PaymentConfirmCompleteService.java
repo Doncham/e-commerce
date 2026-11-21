@@ -1,35 +1,27 @@
 package kr.hhplus.be.server.application.payment;
 
 import java.time.Clock;
-import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 
-import org.springframework.retry.annotation.Backoff;
-import org.springframework.retry.annotation.Retryable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import kr.hhplus.be.server.api.payment.request.PayResponse;
-import kr.hhplus.be.server.api.payment.response.PaymentGatewayResponse;
 import kr.hhplus.be.server.application.inventory.InventoryService;
 import kr.hhplus.be.server.application.payment.dto.PaymentCancelRequest;
 import kr.hhplus.be.server.application.payment.dto.PaymentCancelResponse;
 import kr.hhplus.be.server.application.point.PointService;
 import kr.hhplus.be.server.domain.common.ReservationReleaseReason;
-import kr.hhplus.be.server.domain.coupon.exception.CouponExpiredException;
-import kr.hhplus.be.server.domain.coupon.exception.InsufficientCouponStockException;
-import kr.hhplus.be.server.domain.coupon.exception.NotFoundCoupon;
-import kr.hhplus.be.server.domain.coupon.exception.UserCouponLimitExceededException;
 import kr.hhplus.be.server.domain.order.Order;
 import kr.hhplus.be.server.domain.order.exception.OrderNotFoundException;
 import kr.hhplus.be.server.domain.orderproduct.OrderProduct;
 import kr.hhplus.be.server.domain.payment.Payment;
-import kr.hhplus.be.server.domain.payment.PaymentGatewayStatus;
 import kr.hhplus.be.server.domain.payment.PaymentStatus;
 import kr.hhplus.be.server.domain.payment.dto.GatewayConfirmResult;
 import kr.hhplus.be.server.domain.payment.dto.PaymentCancelJob;
+import kr.hhplus.be.server.domain.payment.dto.PaymentConfirmCommand;
 import kr.hhplus.be.server.domain.payment.dto.PaymentDetailResponse;
 import kr.hhplus.be.server.domain.payment.exception.PaymentNotFoundException;
 import kr.hhplus.be.server.domain.paymentcancel.PaymentCancel;
@@ -59,14 +51,25 @@ public class PaymentConfirmCompleteService {
 
 
 	@Transactional
-	public PayResponse success(Long orderId, GatewayConfirmResult.Success result) {
-		Order order =
-			orderRepo.findByIdForUpdate(orderId)
+	public PayResponse success(PaymentConfirmCommand command, GatewayConfirmResult.Success result) {
+		Long orderId = command.getOrderId();
+
+		Order order = orderRepo.findByIdForUpdate(orderId)
 				.orElseThrow();
 
-		Payment payment =
-			paymentRepo.findByOrderIdForUpdate(orderId)
+		Payment payment = paymentRepo.findByOrderIdForUpdate(orderId)
 				.orElseThrow();
+
+		if (!Objects.equals(payment.getPgOrderId(), command.getPgOrderId())) {
+			log.info(
+				"Ignore stale payment result. paymentId={}, expected={}, current={}",
+				payment.getId(),
+				command.getPgOrderId(),
+				payment.getPgOrderId()
+			);
+
+			return PayResponse.of(order, payment);
+		}
 
 		// scheduler / API 재실행에 대한 멱등성
 		if (payment.isSuccess()) {
@@ -92,8 +95,6 @@ public class PaymentConfirmCompleteService {
 				"Payment key mismatch."
 			);
 		}
-
-		// 이거 그럼 예약해제하면서 엔티티도 변경하는건가?
 		reservationProcessor.confirm(order);
 
 		payment.paymentSuccess(
@@ -103,23 +104,35 @@ public class PaymentConfirmCompleteService {
 		order.paid();
 
 		// 결제 성공 Outbox 이벤트 insert
-
 		return PayResponse.of(order, payment);
 
 	}
 
 	@Transactional
-	public PayResponse failure(
-		Long paymentId,
+	public PayResponse fail(
+		PaymentConfirmCommand command,
 		GatewayConfirmResult.DefiniteFailure result
 	) {
-		Payment payment =
-			paymentRepo.findByIdForUpdate(paymentId)
+		Long orderId = command.getOrderId();
+		Order order = orderRepo.findByIdForUpdate(orderId)
 				.orElseThrow();
 
-		Order order =
-			orderRepo.findByIdForUpdate(payment.getOrder().getId())
+		Payment payment = paymentRepo.findByOrderIdForUpdate(orderId)
 				.orElseThrow();
+
+		// Payment 행은 재결제 시 재사용된다.
+		// 이전 결제 시도의 늦은 응답이 새 결제의 상태·예약을 변경하지 않도록 차단한다.
+		// 이 방어 로직이 왜 필요한지 에지케이스를 설명한 문서를 표시하면 좋을듯
+		if (!Objects.equals(payment.getPgOrderId(), command.getPgOrderId())) {
+			log.info(
+				"Ignore stale payment result. paymentId={}, expected={}, current={}",
+				payment.getId(),
+				command.getPgOrderId(),
+				payment.getPgOrderId()
+			);
+
+			return PayResponse.of(order, payment);
+		}
 
 		if (payment.getStatus() == PaymentStatus.FAILED) {
 			return PayResponse.of(order, payment);
@@ -133,7 +146,7 @@ public class PaymentConfirmCompleteService {
 
 		reservationProcessor.release(order, ReservationReleaseReason.PAYMENT_FAILED);
 
-		payment.paymentFailed(
+		payment.failed(
 			result.code() + ": " + result.message()
 		);
 
@@ -144,22 +157,30 @@ public class PaymentConfirmCompleteService {
 
 	@Transactional
 	public PayResponse expired(
-		Long paymentId,
+		PaymentConfirmCommand command,
 		GatewayConfirmResult.Expired result
 	) {
-		Payment payment =
-			paymentRepo.findByIdForUpdate(paymentId)
+		Long orderId = command.getOrderId();
+		Long paymentId = command.getPaymentId();
+
+		Order order = orderRepo.findByIdForUpdate(orderId)
 				.orElseThrow();
 
-		Order order =
-			orderRepo.findByIdForUpdate(
-					payment.getOrder().getId()
-				)
+		Payment payment = paymentRepo.findByIdForUpdate(paymentId)
 				.orElseThrow();
 
-		if (payment.getStatus()
-			== PaymentStatus.EXPIRED) {
+		if (!Objects.equals(payment.getPgOrderId(), command.getPgOrderId())) {
+			log.info(
+				"Ignore stale payment result. paymentId={}, expected={}, current={}",
+				payment.getId(),
+				command.getPgOrderId(),
+				payment.getPgOrderId()
+			);
 
+			return PayResponse.of(order, payment);
+		}
+
+		if (payment.getStatus() == PaymentStatus.EXPIRED) {
 			return PayResponse.of(
 				order,
 				payment
@@ -184,11 +205,7 @@ public class PaymentConfirmCompleteService {
 			ReservationReleaseReason.PAYMENT_EXPIRED
 		);
 
-		// payment.expired(
-		// 	result.code()
-		// 		+ ": "
-		// 		+ result.message()
-		// );
+		payment.expired();
 
 		order.reopenDraft();
 
@@ -203,8 +220,7 @@ public class PaymentConfirmCompleteService {
 		Long paymentId
 	) {
 		// 이거 fetch join 해야하는거 아닌가? DB 한번 더 접근하겠다.
-		Payment payment =
-			paymentRepo.findByIdWithOrder(paymentId)
+		Payment payment = paymentRepo.findByIdWithOrder(paymentId)
 				.orElseThrow();
 
 		return PayResponse.of(
@@ -310,9 +326,10 @@ public class PaymentConfirmCompleteService {
 		return uniqueOrderProductIds;
 	}
 
+	// 락 잡는 순서 order -> payment로 변경하기, request DTO 수정 ㄱㄱ
 	@Transactional
-	public PaymentCancelResponse completeCancelPayment(Long paymentCancelId) {
-		PaymentCancel paymentCancel = getPaymentCancelAndCheckCancelable(paymentCancelId);
+	public PaymentCancelResponse completeCancelPayment(Long paymentId) {
+		PaymentCancel paymentCancel = getPaymentCancelAndCheckCancelable(paymentId);
 
 		Payment payment = getPaymentAndCheckCancelableForComplete(paymentCancel.getPaymentId());
 

@@ -80,7 +80,7 @@ public class Payment extends BaseTimeEntity {
 	@Column(name = "expires_at", nullable = false)
 	private LocalDateTime expiresAt;
 
-	// /payment/prepare 요청 멱등키
+	// PG 승인 멱등키
 	@Column(name = "confirm_idempotency_key")
 	private String confirmIdempotencyKey;
 
@@ -179,14 +179,22 @@ public class Payment extends BaseTimeEntity {
 	// CONFIRMING -> FAILED
 	// 타임아웃처럼 성공 여부를 모르는 경우에는 호출하면 안된다.
 	// 그 경우 CONFIRMING을 유지하고 PG 상태를 조회해야한다.
-	public void paymentFailed (String reason) {
+	public void failed(String reason) {
 		if(this.status != PaymentStatus.CONFIRMING) {
-			throw new IllegalArgumentException("paymentStatus가 CONFIRMING이 아닙니다. paymentId = " + this.id);
+			throw new IllegalStateException("paymentStatus가 CONFIRMING이 아닙니다. paymentId = " + this.id);
 		}
 		this.status = PaymentStatus.FAILED;
 		// 결제 실패니까 처리된게 아닌가? 규칙을 정하기 나름일듯
 		paidAt = null;
 		this.failReason = reason;
+	}
+
+	public void expired() {
+		if(this.status != PaymentStatus.CONFIRMING) {
+			throw new IllegalStateException("paymentStatus가 CONFIRMING이 아닙니다. paymentId = " + this.id);
+		}
+		this.status = PaymentStatus.EXPIRED;
+		this.nextReconcileAt = null;
 	}
 
 	public boolean canStartCancel() {
@@ -299,7 +307,10 @@ public class Payment extends BaseTimeEntity {
 		this.paymentKey = Objects.requireNonNull(paymentKey);
 		this.confirmingAt = Objects.requireNonNull(confirmingAt);
 		this.confirmIdempotencyKey = Objects.requireNonNull(confirmIdempotencyKey);
-
+		this.reconcileAttemptCount = 0;
+		// 2분 동안 결제 결과가 확정되지 않으면 복구 스케줄러 동작.
+		// PG 결제 타임아웃을 기반으로 설정하면 좋을듯
+		this.nextReconcileAt = confirmingAt.plusMinutes(2);
 		this.status = PaymentStatus.CONFIRMING;
 	}
 

@@ -212,7 +212,7 @@ public final class TestFixture {
 
 	public static Payment failedPayment(Order order, Long amount, String reason, String uuid) {
 		Payment p = Payment.createReady(order, amount, PaymentGatewayType.TOSS, uuid, LocalDateTime.now());
-		p.paymentFailed(reason);
+		p.failed(reason);
 		return p;
 	}
 

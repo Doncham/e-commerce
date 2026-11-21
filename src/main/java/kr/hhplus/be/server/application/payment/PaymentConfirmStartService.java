@@ -64,7 +64,7 @@ public class PaymentConfirmStartService {
 		);
 
 		PaymentConfirmCommand command =
-			createConfirmCommand(order, payment);
+			createConfirmCommand(payment);
 
 		return ConfirmStartResult.started(command);
 	}
@@ -156,17 +156,16 @@ public class PaymentConfirmStartService {
 	}
 
 	private PaymentConfirmCommand createConfirmCommand(
-		Order order,
 		Payment payment
 	) {
-		return new PaymentConfirmCommand(
-			payment.getId(),
-			order.getId(),
-			payment.getGatewayType(),
-			payment.getPaymentKey(),
-			payment.getPgOrderId(),
-			payment.getAmount(),
-			payment.getConfirmIdempotencyKey()
-		);
+		return PaymentConfirmCommand.builder()
+			.paymentId(payment.getId())
+			.orderId(payment.getOrder().getId())
+			.gatewayType(payment.getGatewayType())
+			.paymentKey(payment.getPaymentKey())
+			.pgOrderId(payment.getPgOrderId())
+			.amount(payment.getAmount())
+			.confirmIdempotencyKey(payment.getConfirmIdempotencyKey())
+			.build();
 	}
 }

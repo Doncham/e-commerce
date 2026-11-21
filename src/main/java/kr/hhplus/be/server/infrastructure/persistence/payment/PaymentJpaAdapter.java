@@ -41,6 +41,6 @@ public class PaymentJpaAdapter implements PaymentRepository {
 
 	@Override
 	public Long countByOrderIdAndIdempotencyKey(Long orderId, String idempotencyKey) {
-		return paymentRepository.countByOrderIdAndIdempotencyKey(orderId, idempotencyKey);
+		return paymentRepository.countByOrderIdAndConfirmIdempotencyKey(orderId, idempotencyKey);
 	}
 }

@@ -180,7 +180,7 @@ public class Order extends BaseTimeEntity {
 		long pointUsedTotal,
 		long paymentAmount
 	) {
-		ensureDraftState();
+		ensurePaymentPreparationAllowed();
 
 		if (couponDiscountTotal < 0
 			|| pointUsedTotal < 0
@@ -203,6 +203,17 @@ public class Order extends BaseTimeEntity {
 
 		this.status =
 			OrderStatus.PAYMENT_PENDING;
+	}
+
+	private void ensurePaymentPreparationAllowed() {
+		// 포인트 변경만 하는 경우 PAYMENT_PENDING 상태니까 허용
+		if (status != OrderStatus.DRAFT
+			&& status != OrderStatus.PAYMENT_PENDING) {
+
+			throw new IllegalStateException(
+				"결제 재준비를 할 수 없는 주문 상태입니다. status=" + status
+			);
+		}
 	}
 
 	public boolean isPaymentPending() {

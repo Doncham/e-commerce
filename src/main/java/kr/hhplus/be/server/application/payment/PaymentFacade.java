@@ -34,14 +34,9 @@ public class PaymentFacade {
 		ConfirmStartResult confirmStartResult =
 			paymentConfirmStartService.start(request);
 
-		// 이미 SUCCESS
-		if (confirmStartResult.isCompleted()) {
-			return confirmStartResult.getResponse();
-		}
-
-		// 동일 approval 요청이 이미 처리 중.
+		// 이미 SUCCESS or 동일 approval 요청이 이미 처리 중.
 		// 새로운 PG 호출 X
-		if (confirmStartResult.isProcessing()) {
+		if (confirmStartResult.isCompleted() || confirmStartResult.isProcessing()) {
 			return confirmStartResult.getResponse();
 		}
 
@@ -63,7 +58,7 @@ public class PaymentFacade {
 		 */
 		if (result instanceof GatewayConfirmResult.Success success) {
 			return paymentConfirmCompleteService
-				.success(command.getOrderId(), success);
+				.success(command, success);
 		}
 
 		/*
@@ -72,13 +67,13 @@ public class PaymentFacade {
 		 */
 		if (result instanceof GatewayConfirmResult.DefiniteFailure failure) {
 			return paymentConfirmCompleteService
-				.failure(command.getPaymentId(), failure);
+				.fail(command, failure);
 		}
 
 		if (result instanceof GatewayConfirmResult.Expired expired) {
 
 			return paymentConfirmCompleteService
-				.expired(command.getPaymentId(), expired);
+				.expired(command, expired);
 		}
 
 		/*

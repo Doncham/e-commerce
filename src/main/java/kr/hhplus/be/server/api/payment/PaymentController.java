@@ -22,7 +22,7 @@ public class PaymentController {
 	private final PaymentFacade paymentFacade;
 	private final PaymentConfirmCompleteService paymentConfirmCompleteService;
 
-	@PostMapping("/create")
+	@PostMapping
 	public ResponseEntity<PayResponse> createPayment(@RequestBody PayRequest request) {
 		PayResponse response = paymentFacade.approve(request);
 		return ResponseEntity.ok(response);
