@@ -1,6 +1,7 @@
 package kr.hhplus.be.server.application.payment;
 
 import java.time.Clock;
+import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -20,6 +21,7 @@ import kr.hhplus.be.server.domain.orderproduct.OrderProduct;
 import kr.hhplus.be.server.domain.payment.Payment;
 import kr.hhplus.be.server.domain.payment.PaymentStatus;
 import kr.hhplus.be.server.domain.payment.dto.GatewayConfirmResult;
+import kr.hhplus.be.server.domain.payment.dto.GatewayPaymentSnapshot;
 import kr.hhplus.be.server.domain.payment.dto.PaymentCancelJob;
 import kr.hhplus.be.server.domain.payment.dto.PaymentConfirmCommand;
 import kr.hhplus.be.server.domain.payment.dto.PaymentDetailResponse;
@@ -52,167 +54,101 @@ public class PaymentConfirmCompleteService {
 
 	@Transactional
 	public PayResponse success(PaymentConfirmCommand command, GatewayConfirmResult.Success result) {
-		Long orderId = command.getOrderId();
-
-		Order order = orderRepo.findByIdForUpdate(orderId)
-				.orElseThrow();
-
-		Payment payment = paymentRepo.findByOrderIdForUpdate(orderId)
-				.orElseThrow();
-
-		if (!Objects.equals(payment.getPgOrderId(), command.getPgOrderId())) {
-			log.info(
-				"Ignore stale payment result. paymentId={}, expected={}, current={}",
-				payment.getId(),
-				command.getPgOrderId(),
-				payment.getPgOrderId()
-			);
-
-			return PayResponse.of(order, payment);
-		}
-
-		// scheduler / API 재실행에 대한 멱등성
-		if (payment.isSuccess()) {
-			return PayResponse.of(order, payment);
-		}
-
-		if (!payment.isConfirming()) {
-			throw new IllegalStateException(
-				"Payment is not CONFIRMING. "
-					+ "paymentId=" + payment.getId()
-					+ ", status=" + payment.getStatus()
-			);
-		}
-
-		/*
-		 * 혹시 다른 paymentKey 결과를 잘못 적용하는 것 방지
-		 */
-		if (!Objects.equals(
-			payment.getPaymentKey(),
-			result.paymentKey()
-		)) {
-			throw new IllegalStateException(
-				"Payment key mismatch."
-			);
-		}
-		reservationProcessor.confirm(order);
-
-		payment.paymentSuccess(
-			result.approvedAt()
-		);
-
-		order.paid();
-
-		// 결제 성공 Outbox 이벤트 insert
-		return PayResponse.of(order, payment);
-
+		return finish(command, PaymentStatus.SUCCESS, result.paymentKey(), result.approvedAt(), null);
 	}
 
 	@Transactional
-	public PayResponse fail(
-		PaymentConfirmCommand command,
-		GatewayConfirmResult.DefiniteFailure result
-	) {
-		Long orderId = command.getOrderId();
-		Order order = orderRepo.findByIdForUpdate(orderId)
-				.orElseThrow();
-
-		Payment payment = paymentRepo.findByOrderIdForUpdate(orderId)
-				.orElseThrow();
-
-		// Payment 행은 재결제 시 재사용된다.
-		// 이전 결제 시도의 늦은 응답이 새 결제의 상태·예약을 변경하지 않도록 차단한다.
-		// 이 방어 로직이 왜 필요한지 에지케이스를 설명한 문서를 표시하면 좋을듯
-		if (!Objects.equals(payment.getPgOrderId(), command.getPgOrderId())) {
-			log.info(
-				"Ignore stale payment result. paymentId={}, expected={}, current={}",
-				payment.getId(),
-				command.getPgOrderId(),
-				payment.getPgOrderId()
-			);
-
-			return PayResponse.of(order, payment);
-		}
-
-		if (payment.getStatus() == PaymentStatus.FAILED) {
-			return PayResponse.of(order, payment);
-		}
-
-		if (!payment.isConfirming()) {
-			throw new IllegalStateException(
-				"Payment is not CONFIRMING."
-			);
-		}
-
-		reservationProcessor.release(order, ReservationReleaseReason.PAYMENT_FAILED);
-
-		payment.failed(
-			result.code() + ": " + result.message()
-		);
-
-		order.reopenDraft();
-
-		return PayResponse.of(order, payment);
+	public PayResponse fail(PaymentConfirmCommand command, GatewayConfirmResult.DefiniteFailure result) {
+		return finish(command, PaymentStatus.FAILED, null, null,
+			result.code() + ": " + result.message());
 	}
 
 	@Transactional
-	public PayResponse expired(
-		PaymentConfirmCommand command,
-		GatewayConfirmResult.Expired result
+	public PayResponse expired(PaymentConfirmCommand command, GatewayConfirmResult.Expired result) {
+		return finish(command, PaymentStatus.EXPIRED, null, null,
+			result.code() + ": " + result.message());
+	}
+
+	@Transactional
+	public void reconcile(PaymentConfirmCommand command, GatewayPaymentSnapshot result) {
+		result.validateAgainst(command);
+		switch (result.status()) {
+			case "DONE" -> finish(command, PaymentStatus.SUCCESS,
+				result.paymentKey(), result.approvedAt(), null);
+			case "ABORTED" -> finish(command, PaymentStatus.FAILED, null, null,
+				failureReason(result));
+			case "EXPIRED" -> finish(command, PaymentStatus.EXPIRED, null, null,
+				failureReason(result));
+			default -> log.warn("PG state requires separate handling. paymentId={}, status={}",
+				command.getPaymentId(), result.status());
+			// READY/가상계좌 입금 대기/취소 상태는 실패로 바꾸지 않는다.
+		}
+	}
+
+	private String failureReason(GatewayPaymentSnapshot result) {
+		return result.failureCode() == null ? "PG status: " + result.status()
+			: result.failureCode() + ": " + result.failureMessage();
+	}
+
+	private PayResponse finish(
+		PaymentConfirmCommand command, PaymentStatus status,
+		String paymentKey, LocalDateTime approvedAt, String reason
 	) {
-		Long orderId = command.getOrderId();
-		Long paymentId = command.getPaymentId();
+		var order = orderRepo.findByIdForUpdate(command.getOrderId()).orElseThrow();
+		var payment = paymentRepo.findByOrderIdForUpdate(order.getId()).orElseThrow();
 
-		Order order = orderRepo.findByIdForUpdate(orderId)
-				.orElseThrow();
-
-		Payment payment = paymentRepo.findByIdForUpdate(paymentId)
-				.orElseThrow();
-
-		if (!Objects.equals(payment.getPgOrderId(), command.getPgOrderId())) {
-			log.info(
-				"Ignore stale payment result. paymentId={}, expected={}, current={}",
-				payment.getId(),
-				command.getPgOrderId(),
-				payment.getPgOrderId()
-			);
-
+		// Payment 행은 재결제에 재사용된다. 이전 시도의 결과로 새 예약을 변경하지 않는다.
+		if (!Objects.equals(payment.getId(), command.getPaymentId())
+			|| !Objects.equals(payment.getPgOrderId(), command.getPgOrderId())) {
+			log.warn("Ignored stale payment result. paymentId={}, target={}",
+				command.getPaymentId(), status);
+			// 이 상태가 error log까지 찍을 상태인가? 뭔 상황임?
+			if (status == PaymentStatus.SUCCESS) {
+				log.error("Old attempt succeeded; manual review required. pgOrderId={}",
+					command.getPgOrderId());
+			}
 			return PayResponse.of(order, payment);
 		}
-
-		if (payment.getStatus() == PaymentStatus.EXPIRED) {
-			return PayResponse.of(
-				order,
-				payment
-			);
+		if (!payment.hasSameConfirmRequest(command.getPaymentKey(), command.getConfirmIdempotencyKey())
+			|| payment.getAmount().longValue() != command.getAmount()) {
+			throw new IllegalStateException("Payment command mismatch");
 		}
 
+		// 다른 서버가 먼저 확정했다면 부수효과를 반복하지 않는다.
 		if (!payment.isConfirming()) {
-			throw new IllegalStateException(
-				"Payment is not CONFIRMING. "
-					+ "paymentId=" + payment.getId()
-					+ ", status=" + payment.getStatus()
-			);
+			if (payment.getStatus() != status) {
+				log.error("Conflicting payment result; manual review required. paymentId={}, current={}, target={}",
+					payment.getId(), payment.getStatus(), status);
+			}
+			return PayResponse.of(order, payment);
+		}
+		if (!order.isPaymentPending()) {
+			throw new IllegalStateException("CONFIRMING payment requires PAYMENT_PENDING order");
 		}
 
-		log.info("Payment is EXPIRED. "
-					+ "paymentId=" + payment.getId()
-					+ ", message" + result.message()
-		);
-
-		reservationProcessor.release(
-			order,
-			ReservationReleaseReason.PAYMENT_EXPIRED
-		);
-
-		payment.expired();
-
-		order.reopenDraft();
-
-		return PayResponse.of(
-			order,
-			payment
-		);
+		switch (status) {
+			case SUCCESS -> {
+				if (!Objects.equals(payment.getPaymentKey(), paymentKey) || approvedAt == null) {
+					throw new IllegalStateException("Invalid approval result");
+				}
+				reservationProcessor.confirm(order);
+				payment.paymentSuccess(approvedAt);
+				order.paid();
+				// 기존 성공 Outbox 저장 코드가 있다면 이 위치에서 같은 TX로 실행한다.
+			}
+			case FAILED -> {
+				reservationProcessor.release(order, ReservationReleaseReason.PAYMENT_FAILED);
+				payment.failed(reason);
+				order.reopenDraft();
+			}
+			case EXPIRED -> {
+				reservationProcessor.release(order, ReservationReleaseReason.PAYMENT_EXPIRED);
+				payment.expired();
+				order.reopenDraft();
+			}
+			default -> throw new IllegalArgumentException("Unsupported terminal status");
+		}
+		return PayResponse.of(order, payment);
 	}
 
 	@Transactional(readOnly = true)

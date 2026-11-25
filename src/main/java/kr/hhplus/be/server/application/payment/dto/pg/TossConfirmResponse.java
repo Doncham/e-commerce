@@ -7,7 +7,12 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record TossConfirmResponse(
 	String paymentKey,
+	String orderId,
 	String status,
-	OffsetDateTime approvedAt // ex) 2022-01-01T00:00:00+09:00
+	Long totalAmount,
+	OffsetDateTime approvedAt,
+	Failure failure
 ) {
+	@JsonIgnoreProperties(ignoreUnknown = true)
+	public record Failure(String code, String message) {}
 }

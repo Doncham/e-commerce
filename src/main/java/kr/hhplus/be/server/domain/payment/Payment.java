@@ -68,8 +68,7 @@ public class Payment extends BaseTimeEntity {
 	@Column(name = "pg_order_id", nullable = false)
 	private String pgOrderId;
 
-	// PG 인증 성공 후 전달받는 값
-	// READY에서는 null, CONFIRMING 진입 시 받음.
+	// PG 인증 성공 후 전달받는 값 ex) toss가 발급
 	@Column(name = "payment_key", unique = true)
 	private String paymentKey;
 
@@ -80,7 +79,9 @@ public class Payment extends BaseTimeEntity {
 	@Column(name = "expires_at", nullable = false)
 	private LocalDateTime expiresAt;
 
-	// PG 승인 멱등키
+	// PG 승인 멱등키, 우리 서버가 만들어서 PG 서버에 요청할 때 멱등키로 사용.
+	// -> 이거 paymentKey로 대체할 수 있을거 같은데?
+	// -> hasSameConfirmRequest도 리팩토링 필요
 	@Column(name = "confirm_idempotency_key")
 	private String confirmIdempotencyKey;
 
@@ -189,12 +190,19 @@ public class Payment extends BaseTimeEntity {
 		this.failReason = reason;
 	}
 
+	public void claimReconcile(LocalDateTime now) {
+		if (!isConfirming() || nextReconcileAt == null || nextReconcileAt.isAfter(now)) {
+			throw new IllegalStateException("Payment가 reconcilation될 상태가 아니다.");
+		}
+		this.reconcileAttemptCount++;
+		this.nextReconcileAt = now.plusSeconds(30);
+	}
+
 	public void expired() {
 		if(this.status != PaymentStatus.CONFIRMING) {
 			throw new IllegalStateException("paymentStatus가 CONFIRMING이 아닙니다. paymentId = " + this.id);
 		}
 		this.status = PaymentStatus.EXPIRED;
-		this.nextReconcileAt = null;
 	}
 
 	public boolean canStartCancel() {

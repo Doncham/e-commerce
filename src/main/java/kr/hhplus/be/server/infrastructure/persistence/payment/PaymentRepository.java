@@ -1,5 +1,7 @@
 package kr.hhplus.be.server.infrastructure.persistence.payment;
 
+import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -60,4 +62,15 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
 		where p.id = :paymentId
 """)
 	Optional<Payment> findByIdWithOrder(@Param("paymentId") Long paymentId);
+
+	// CREATE INDEX ix_payment_reconcile ON payment (status, next_reconcile_at, id);
+	@Query(value = """
+		SELECT p.* FROM payment p
+		WHERE p.status = 'CONFIRMING'
+		  AND p.next_reconcile_at <= :now
+		ORDER BY p.next_reconcile_at, p.id
+		LIMIT 1
+		FOR UPDATE SKIP LOCKED
+		""", nativeQuery = true)
+	List<Payment> findOneReconcileCandidateForUpdate(@Param("now") LocalDateTime now);
 }
