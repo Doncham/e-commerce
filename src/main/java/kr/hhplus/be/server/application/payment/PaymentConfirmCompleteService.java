@@ -71,6 +71,7 @@ public class PaymentConfirmCompleteService {
 
 	@Transactional
 	public void reconcile(PaymentConfirmCommand command, GatewayPaymentSnapshot result) {
+		// paymentKey / pgOrderId / amount 비교
 		result.validateAgainst(command);
 		switch (result.status()) {
 			case "DONE" -> finish(command, PaymentStatus.SUCCESS,
@@ -417,4 +418,26 @@ public class PaymentConfirmCompleteService {
 		return PaymentCancelResponse.from(payment, paymentCancel, order, targetProducts, fullCancel);
 	}
 
+	@Transactional
+	public void complete(
+		PaymentConfirmCommand command,
+		GatewayConfirmResult result
+	) {
+
+		if (result instanceof GatewayConfirmResult.Success success) {
+			success(command, success);
+			return;
+		}
+
+		// PG가 "확실히 실패했다"고 알려준 경우에만 FAILED.
+		if (result instanceof GatewayConfirmResult.DefiniteFailure failure) {
+			fail(command, failure);
+			return;
+		}
+
+		if (result instanceof GatewayConfirmResult.Expired expired) {
+			expired(command, expired);
+			return;
+		}
+	}
 }

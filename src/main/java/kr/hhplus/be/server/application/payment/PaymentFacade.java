@@ -27,12 +27,12 @@ public class PaymentFacade {
 	public PaymentPrepareResponse paymentPrepare(PaymentPrepareRequest request, String idempotencyKey)  {
 		return paymentPrepareService.preparePayment(request, idempotencyKey);
 	}
+
 	public PayResponse approve(PayRequest request) {
 
 		// TX1
 		// CONFIRMING이 commit된다.
-		ConfirmStartResult confirmStartResult =
-			paymentConfirmStartService.start(request);
+		ConfirmStartResult confirmStartResult = paymentConfirmStartService.start(request);
 
 		// 이미 SUCCESS or 동일 approval 요청이 이미 처리 중.
 		// 새로운 PG 호출 X
@@ -40,52 +40,19 @@ public class PaymentFacade {
 			return confirmStartResult.getResponse();
 		}
 
-		PaymentConfirmCommand command =
-			confirmStartResult.getCommand();
+		PaymentConfirmCommand command = confirmStartResult.getCommand();
 
-		PaymentGatewayPort gateway =
-			paymentGatewayRouter.route(command.getGatewayType());
+		PaymentGatewayPort gateway = paymentGatewayRouter.route(command.getGatewayType());
 
-		/*
-		 * PG 호출
-		 * 여기에는 DB transaction이 없다.
-		 */
-		GatewayConfirmResult result =
-			confirmWithSingleRetry(gateway, command);
+		// PG 호출, 여기에는 DB transaction이 없다.
+		GatewayConfirmResult result = confirmWithSingleRetry(gateway, command);
 
-		/*
-		 * TX2
-		 */
-		if (result instanceof GatewayConfirmResult.Success success) {
-			return paymentConfirmCompleteService
-				.success(command, success);
-		}
+		// TX2
+		paymentConfirmCompleteService.complete(command, result);
 
-		/*
-		 * PG가 "확실히 실패했다"고
-		 * 알려준 경우에만 FAILED.
-		 */
-		if (result instanceof GatewayConfirmResult.DefiniteFailure failure) {
-			return paymentConfirmCompleteService
-				.fail(command, failure);
-		}
-
-		if (result instanceof GatewayConfirmResult.Expired expired) {
-
-			return paymentConfirmCompleteService
-				.expired(command, expired);
-		}
-
-		/*
-		 * retryable/unknown
-		 *
-		 * 절대로 FAILED로 만들지 않는다.
-		 *
-		 * Payment는 TX1에서 저장한
-		 * CONFIRMING 그대로 남는다.
-		 *
-		 * 이후 scheduler가 처리.
-		 */
+		// retryable/unknown 절대로 FAILED로 만들지 않는다.
+		// Payment는 TX1에서 저장한 CONFIRMING 상태로 남는다.
+		// 이후 scheduler가 처리.
 		return paymentConfirmCompleteService
 			.getCurrent(command.getPaymentId());
 	}

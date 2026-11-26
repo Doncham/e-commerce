@@ -50,7 +50,6 @@ public class PaymentReconcileScheduler {
 		var futures = new ArrayList<CompletableFuture<Void>>();
 		try {
 			for (int i = 0; i < 5; i++) {
-				// 다른 스레드에서 한 건 선점부터 시작한다.
 				futures.add(CompletableFuture.runAsync(this::recoverOne, executor));
 			}
 		} catch (RuntimeException e) {
@@ -86,7 +85,6 @@ public class PaymentReconcileScheduler {
 		PaymentConfirmCommand command = task.command();
 		PaymentGatewayPort route = gatewayRouter.route(command.getGatewayType());
 		GatewayPaymentSnapshot snapshot = route.lookup(command); // DB 트랜잭션 없이 PG GET
-		snapshot.validateAgainst(command); // paymentKey / pgOrderId / amount 비교
 
 		if (!"IN_PROGRESS".equals(snapshot.status())) {
 			completeService.reconcile(command, snapshot);
@@ -104,14 +102,8 @@ public class PaymentReconcileScheduler {
 
 		// 원래 저장한 명령과 같은 멱등키로 한 번만 재전송한다.
 		// approve()는 CONFIRMING이면 조기 반환하므로 gateway를 직접 호출한다.
-		var result = gatewayRouter.route(command.getGatewayType()).confirm(command);
-		if (result instanceof GatewayConfirmResult.Success success) {
-			completeService.success(command, success);
-		} else if (result instanceof GatewayConfirmResult.DefiniteFailure failure) {
-			completeService.fail(command, failure);
-		} else if (result instanceof GatewayConfirmResult.Expired expired) {
-			completeService.expired(command, expired);
-		}
+		var result = route.confirm(command);
+		completeService.complete(command, result);
 		// RetryableFailure/Unknown은 그대로 둔다. 다음 조회가 다시 결과를 확인한다.
 	}
 }

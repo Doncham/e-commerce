@@ -195,6 +195,7 @@ public class Payment extends BaseTimeEntity {
 			throw new IllegalStateException("Payment가 reconcilation될 상태가 아니다.");
 		}
 		this.reconcileAttemptCount++;
+		// 리팩토링: retryCount에 비례해서 시간 늘리기
 		this.nextReconcileAt = now.plusSeconds(30);
 	}
 
