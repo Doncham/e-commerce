@@ -9,11 +9,7 @@ public class TossApiException extends RuntimeException {
 	private final String code;
 	private final String errorMessage;
 
-	public TossApiException(
-		int httpStatus,
-		String code,
-		String errorMessage
-	) {
+	public TossApiException(int httpStatus, String code, String errorMessage) {
 		super(
 			"Toss API error. "
 				+ "status=" + httpStatus

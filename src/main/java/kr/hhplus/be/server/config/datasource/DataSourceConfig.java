@@ -23,7 +23,7 @@ import com.zaxxer.hikari.HikariDataSource;
 import jakarta.persistence.EntityManagerFactory;
 
 @Configuration
-@Profile("!prod")
+@Profile("!prod & !local")
 public class DataSourceConfig {
 	@Bean
 	@ConfigurationProperties("app.datasource.primary")

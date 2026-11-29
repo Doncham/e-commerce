@@ -26,7 +26,7 @@ public class OrderCommandService implements OrderUseCase {
 	private final AddressRepository addressRepo;
 	private final UserRepository userRepo;
 
-	private final orderDraftItemResolver orderDraftItemResolver;
+	private final OrderDraftItemResolver orderDraftItemResolver;
 	private final PaymentPreparationCleanupService paymentPreparationCleanupService;
 
 	@Transactional

@@ -21,7 +21,7 @@ import lombok.RequiredArgsConstructor;
 
 @Component
 @RequiredArgsConstructor
-public class orderDraftItemResolver {
+public class OrderDraftItemResolver {
 	private final CartItemRepository cartItemRepository;
 	private final InventoryRepository inventoryRepository;
 

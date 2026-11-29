@@ -45,7 +45,7 @@ class OrderCommandServiceTest {
 	@Mock private OrderRepository orderRepo;
 	@Mock private AddressRepository addressRepo;
 	@Mock private UserRepository userRepo;
-	@Mock private orderDraftItemResolver orderDraftItemResolver;
+	@Mock private OrderDraftItemResolver orderDraftItemResolver;
 	@Mock private PaymentPreparationCleanupService paymentPreparationCleanupService;
 	@InjectMocks private OrderCommandService service;
 

@@ -18,7 +18,7 @@ public class DailyProductSalesJdbcRepository {
             insert into daily_product_sales (
                 sales_date,
                 product_id,
-                paid_count
+                sales_count
             ) values (?, ?, ?)
             """;
 

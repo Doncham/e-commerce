@@ -29,7 +29,7 @@ public interface DailyProductSalesRepository extends JpaRepository<DailyProductS
 		on duplicate key update
 			sales_count = sales_count + 1
 """, nativeQuery = true)
-	int increasePaidCount(
+	int increaseSalesCount(
 		@Param("salesDate") LocalDate salesDate,
 		@Param("productId") Long productId
 	);
@@ -53,7 +53,7 @@ public interface DailyProductSalesRepository extends JpaRepository<DailyProductS
 	) popular
 	join product p on popular.product_id = p.id
 """, nativeQuery = true)
-	List<PopularProductRow> findTopProductByPaidCount(
+	List<PopularProductRow> findTopProductBySalesCount(
 		@Param("startDate") LocalDate startDate,
 		@Param("endDate") LocalDate endDate,
 		@Param("topN") Integer topN

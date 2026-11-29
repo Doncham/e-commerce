@@ -60,7 +60,7 @@ public class OutboxBusinessTxService {
 			// dailyProductSales upsert하기
 			for (PopularProductIncrementPayload.Item item : payload.getItems()) {
 				Long productId = item.getProductId();
-				dailyProductSalesRepo.increasePaidCount(salesDate, productId);
+				dailyProductSalesRepo.increaseSalesCount(salesDate, productId);
 			}
 		}
 

@@ -19,7 +19,7 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 @RestController
 @RequestMapping("/internal/db-pool")
-@Profile("!prod")
+@Profile("!prod & !local")
 public class DbPoolAdminController {
 	private static final String INTERNAL_TOKEN =  "change-me-secret";
 
