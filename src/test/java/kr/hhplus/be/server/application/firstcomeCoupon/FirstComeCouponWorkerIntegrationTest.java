@@ -20,11 +20,7 @@ import kr.hhplus.be.server.application.firstcomeCoupon.worker.FirstComeCouponWor
 import kr.hhplus.be.server.domain.usercoupon.UserCoupon;
 import kr.hhplus.be.server.infrastructure.persistence.userCoupon.UserCouponRepository;
 
-@SpringBootTest(
-	properties = {
-		"spring.task.scheduling.enabled=false"
-	}
-)
+@SpringBootTest
 @ActiveProfiles("test")
 class FirstComeCouponWorkerIntegrationTest {
 

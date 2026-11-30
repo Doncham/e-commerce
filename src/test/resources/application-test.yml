@@ -33,6 +33,9 @@ logging:
     org.hibernate.orm.jdbc.bind: off
 
 app:
+  # 캐시된 테스트 컨텍스트의 스케줄러가 공용 DB·Redis에 접근하지 않도록 끈다.
+  scheduling:
+    enabled: false
   datasource:
     primary:
       url: jdbc:mysql://localhost:3307/testdb
