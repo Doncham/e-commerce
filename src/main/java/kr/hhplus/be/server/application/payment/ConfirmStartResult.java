@@ -1,7 +1,7 @@
 package kr.hhplus.be.server.application.payment;
 
 import kr.hhplus.be.server.api.payment.request.PayResponse;
-import kr.hhplus.be.server.domain.payment.dto.PaymentConfirmCommand;
+import kr.hhplus.be.server.application.payment.pg.PaymentConfirmCommand;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Getter;

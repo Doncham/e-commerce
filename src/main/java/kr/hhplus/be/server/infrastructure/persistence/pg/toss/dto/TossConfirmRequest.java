@@ -1,6 +1,6 @@
-package kr.hhplus.be.server.application.payment.dto.pg;
+package kr.hhplus.be.server.infrastructure.persistence.pg.toss.dto;
 
-import kr.hhplus.be.server.domain.payment.dto.PaymentConfirmCommand;
+import kr.hhplus.be.server.application.payment.pg.PaymentConfirmCommand;
 
 public record TossConfirmRequest(
 	String paymentKey,

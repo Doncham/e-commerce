@@ -6,10 +6,10 @@ import kr.hhplus.be.server.api.payment.request.PayRequest;
 import kr.hhplus.be.server.api.payment.request.PayResponse;
 import kr.hhplus.be.server.api.payment.request.PaymentPrepareRequest;
 import kr.hhplus.be.server.api.payment.response.PaymentPrepareResponse;
-import kr.hhplus.be.server.infrastructure.persistence.pg.toss.PaymentGatewayRouter;
-import kr.hhplus.be.server.domain.payment.PaymentGatewayPort;
-import kr.hhplus.be.server.domain.payment.dto.GatewayConfirmResult;
-import kr.hhplus.be.server.domain.payment.dto.PaymentConfirmCommand;
+import kr.hhplus.be.server.application.payment.pg.PaymentGatewayRouter;
+import kr.hhplus.be.server.application.payment.pg.PaymentGatewayPort;
+import kr.hhplus.be.server.application.payment.pg.GatewayConfirmResult;
+import kr.hhplus.be.server.application.payment.pg.PaymentConfirmCommand;
 import lombok.RequiredArgsConstructor;
 
 @Service

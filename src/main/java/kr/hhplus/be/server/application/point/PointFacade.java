@@ -3,11 +3,11 @@ package kr.hhplus.be.server.application.point;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
-import kr.hhplus.be.server.api.payment.request.PaymentGatewayRequest;
-import kr.hhplus.be.server.api.payment.response.PaymentGatewayResponse;
+import kr.hhplus.be.server.application.payment.pg.PaymentGatewayRequest;
+import kr.hhplus.be.server.application.payment.pg.PaymentGatewayResponse;
 import kr.hhplus.be.server.api.point.request.PointChargeRequest;
 import kr.hhplus.be.server.api.point.response.PointChargeResponse;
-import kr.hhplus.be.server.domain.payment.PaymentGatewayPort;
+import kr.hhplus.be.server.application.payment.pg.PaymentGatewayPort;
 import kr.hhplus.be.server.domain.point.exception.PointChargeNegativeException;
 import kr.hhplus.be.server.domain.pointcharge.PointCharge;
 import kr.hhplus.be.server.exception.ErrorCode;

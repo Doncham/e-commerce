@@ -11,11 +11,11 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-import kr.hhplus.be.server.domain.payment.PaymentGatewayPort;
-import kr.hhplus.be.server.domain.payment.dto.GatewayConfirmResult;
-import kr.hhplus.be.server.domain.payment.dto.GatewayPaymentSnapshot;
-import kr.hhplus.be.server.domain.payment.dto.PaymentConfirmCommand;
-import kr.hhplus.be.server.infrastructure.persistence.pg.toss.PaymentGatewayRouter;
+import kr.hhplus.be.server.application.payment.pg.PaymentGatewayPort;
+import kr.hhplus.be.server.application.payment.pg.GatewayConfirmResult;
+import kr.hhplus.be.server.application.payment.pg.GatewayPaymentSnapshot;
+import kr.hhplus.be.server.application.payment.pg.PaymentConfirmCommand;
+import kr.hhplus.be.server.application.payment.pg.PaymentGatewayRouter;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j

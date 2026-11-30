@@ -7,7 +7,7 @@ import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import kr.hhplus.be.server.api.payment.response.PaymentGatewayResponse;
+import kr.hhplus.be.server.application.payment.pg.PaymentGatewayResponse;
 import kr.hhplus.be.server.api.point.request.PointChargeRequest;
 import kr.hhplus.be.server.api.point.response.PointChargeResponse;
 import kr.hhplus.be.server.domain.orderproduct.OrderProduct;

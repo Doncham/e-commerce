@@ -1,4 +1,4 @@
-package kr.hhplus.be.server.api.payment.request;
+package kr.hhplus.be.server.application.payment.pg;
 
 import kr.hhplus.be.server.domain.order.Order;
 import kr.hhplus.be.server.domain.payment.PaymentPurpose;

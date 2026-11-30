@@ -11,10 +11,10 @@ import org.springframework.web.client.RestClient;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-import kr.hhplus.be.server.application.payment.dto.pg.TossConfirmRequest;
-import kr.hhplus.be.server.application.payment.dto.pg.TossConfirmResponse;
-import kr.hhplus.be.server.application.payment.dto.pg.TossErrorResponse;
-import kr.hhplus.be.server.domain.payment.dto.PaymentConfirmCommand;
+import kr.hhplus.be.server.infrastructure.persistence.pg.toss.dto.TossConfirmRequest;
+import kr.hhplus.be.server.infrastructure.persistence.pg.toss.dto.TossConfirmResponse;
+import kr.hhplus.be.server.infrastructure.persistence.pg.toss.dto.TossErrorResponse;
+import kr.hhplus.be.server.application.payment.pg.PaymentConfirmCommand;
 import kr.hhplus.be.server.infrastructure.persistence.pg.toss.exception.TossApiException;
 import lombok.RequiredArgsConstructor;
 

@@ -10,7 +10,7 @@ import kr.hhplus.be.server.api.payment.request.PayRequest;
 import kr.hhplus.be.server.api.payment.request.PayResponse;
 import kr.hhplus.be.server.domain.order.Order;
 import kr.hhplus.be.server.domain.payment.Payment;
-import kr.hhplus.be.server.domain.payment.dto.PaymentConfirmCommand;
+import kr.hhplus.be.server.application.payment.pg.PaymentConfirmCommand;
 import kr.hhplus.be.server.exception.BusinessException;
 import kr.hhplus.be.server.exception.ConsistencyException;
 import kr.hhplus.be.server.exception.ErrorCode;

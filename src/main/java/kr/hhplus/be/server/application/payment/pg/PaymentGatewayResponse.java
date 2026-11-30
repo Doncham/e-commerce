@@ -1,4 +1,4 @@
-package kr.hhplus.be.server.api.payment.response;
+package kr.hhplus.be.server.application.payment.pg;
 
 import java.time.LocalDateTime;
 

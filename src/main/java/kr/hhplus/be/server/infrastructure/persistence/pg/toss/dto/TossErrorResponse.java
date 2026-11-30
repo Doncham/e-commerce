@@ -1,4 +1,4 @@
-package kr.hhplus.be.server.application.payment.dto.pg;
+package kr.hhplus.be.server.infrastructure.persistence.pg.toss.dto;
 
 public record TossErrorResponse(
 	String code,

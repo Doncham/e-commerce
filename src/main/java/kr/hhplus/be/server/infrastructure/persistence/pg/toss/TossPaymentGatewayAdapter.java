@@ -5,15 +5,16 @@ import java.time.Clock;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.ResourceAccessException;
 
-import kr.hhplus.be.server.api.payment.request.PaymentGatewayRequest;
-import kr.hhplus.be.server.api.payment.response.PaymentGatewayResponse;
-import kr.hhplus.be.server.application.payment.dto.pg.TossConfirmResponse;
+import kr.hhplus.be.server.application.payment.pg.PaymentGatewayRequest;
+import kr.hhplus.be.server.application.payment.pg.PaymentGatewayResponse;
+import kr.hhplus.be.server.infrastructure.persistence.pg.toss.dto.TossConfirmResponse;
+import kr.hhplus.be.server.domain.payment.PaymentGatewayType;
 import kr.hhplus.be.server.application.payment.pg.PaymentGatewayCancelRequest;
 import kr.hhplus.be.server.application.payment.pg.PaymentGatewayCancelResponse;
-import kr.hhplus.be.server.domain.payment.PaymentGatewayPort;
-import kr.hhplus.be.server.domain.payment.dto.GatewayConfirmResult;
-import kr.hhplus.be.server.domain.payment.dto.GatewayPaymentSnapshot;
-import kr.hhplus.be.server.domain.payment.dto.PaymentConfirmCommand;
+import kr.hhplus.be.server.application.payment.pg.PaymentGatewayPort;
+import kr.hhplus.be.server.application.payment.pg.GatewayConfirmResult;
+import kr.hhplus.be.server.application.payment.pg.GatewayPaymentSnapshot;
+import kr.hhplus.be.server.application.payment.pg.PaymentConfirmCommand;
 import kr.hhplus.be.server.infrastructure.persistence.pg.toss.exception.TossApiException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -25,6 +26,11 @@ public class TossPaymentGatewayAdapter implements PaymentGatewayPort {
 
 	private final TossPaymentClient tossPaymentClient;
 	private final Clock clock;
+
+	@Override
+	public boolean supports(PaymentGatewayType gatewayType) {
+		return gatewayType == PaymentGatewayType.TOSS;
+	}
 
 	@Override
 	public PaymentGatewayResponse requestPayment(PaymentGatewayRequest request) {

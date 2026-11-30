@@ -9,11 +9,11 @@ import kr.hhplus.be.server.application.payment.dto.PaymentCancelResponse;
 import kr.hhplus.be.server.application.payment.pg.PaymentGatewayCancelRequest;
 import kr.hhplus.be.server.application.payment.pg.PaymentGatewayCancelResponse;
 
-import kr.hhplus.be.server.infrastructure.persistence.pg.toss.PaymentGatewayRouter;
+import kr.hhplus.be.server.application.payment.pg.PaymentGatewayRouter;
 import kr.hhplus.be.server.application.payment.pg.exception.PaymentGatewayRejectedException;
 import kr.hhplus.be.server.application.payment.pg.exception.PaymentGatewayTemporaryException;
 import kr.hhplus.be.server.application.paymentCancel.PaymentCancelStatusService;
-import kr.hhplus.be.server.domain.payment.PaymentGatewayPort;
+import kr.hhplus.be.server.application.payment.pg.PaymentGatewayPort;
 import kr.hhplus.be.server.domain.payment.PaymentGatewayStatus;
 import kr.hhplus.be.server.domain.payment.dto.PaymentCancelJob;
 import kr.hhplus.be.server.domain.paymentcancel.exception.PaymentCancelPermanentException;
