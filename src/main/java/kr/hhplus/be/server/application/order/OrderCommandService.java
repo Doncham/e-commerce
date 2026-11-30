@@ -21,7 +21,7 @@ import lombok.RequiredArgsConstructor;
 
 @Service
 @RequiredArgsConstructor
-public class OrderCommandService implements OrderUseCase {
+public class OrderCommandService {
 	private final OrderRepository orderRepo;
 	private final AddressRepository addressRepo;
 	private final UserRepository userRepo;
@@ -30,7 +30,6 @@ public class OrderCommandService implements OrderUseCase {
 	private final PaymentPreparationCleanupService paymentPreparationCleanupService;
 
 	@Transactional
-	@Override
 	public OrderDraftResponse createOrUpdateOrder(
 		OrderDraftCreateRequest request
 	) {

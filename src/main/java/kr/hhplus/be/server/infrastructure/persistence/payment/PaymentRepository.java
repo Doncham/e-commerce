@@ -22,8 +22,6 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
 	Optional<Payment> findByIdForUpdate(@Param("paymentId") Long paymentId);
 
 
-	Long countByOrderIdAndConfirmIdempotencyKey(Long orderId, String idempotencyKey);
-
 	Long countByOrderId(Long orderId);
 
 	@Query("""

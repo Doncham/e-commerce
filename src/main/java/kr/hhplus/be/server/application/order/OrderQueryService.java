@@ -6,6 +6,7 @@ import org.springframework.stereotype.Service;
 
 import kr.hhplus.be.server.api.order.response.OrderDraftResponse;
 import kr.hhplus.be.server.domain.order.Order;
+import kr.hhplus.be.server.infrastructure.persistence.order.OrderRepository;
 import lombok.RequiredArgsConstructor;
 @Service
 @RequiredArgsConstructor
