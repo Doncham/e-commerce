@@ -21,7 +21,7 @@ import org.springframework.test.context.ActiveProfiles;
 
 import kr.hhplus.be.server.TestFixture;
 import kr.hhplus.be.server.api.payment.request.PaymentPrepareRequest;
-import kr.hhplus.be.server.application.payment.pg.PaymentGatewayType;
+import kr.hhplus.be.server.domain.payment.PaymentGatewayType;
 import kr.hhplus.be.server.domain.inventory.Inventory;
 import kr.hhplus.be.server.domain.inventoryReserve.InventoryReservation;
 import kr.hhplus.be.server.domain.order.Order;

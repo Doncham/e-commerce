@@ -9,7 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 import kr.hhplus.be.server.api.payment.request.PaymentPrepareRequest;
 import kr.hhplus.be.server.api.payment.response.PaymentPrepareResponse;
 import kr.hhplus.be.server.application.inventory.InventoryReservationService;
-import kr.hhplus.be.server.application.payment.pg.PaymentGatewayType;
+import kr.hhplus.be.server.domain.payment.PaymentGatewayType;
 import kr.hhplus.be.server.application.point.PointReservationService;
 import kr.hhplus.be.server.domain.order.Order;
 import kr.hhplus.be.server.domain.payment.Payment;

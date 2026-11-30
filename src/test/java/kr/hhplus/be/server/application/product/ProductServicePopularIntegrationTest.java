@@ -3,6 +3,7 @@ package kr.hhplus.be.server.application.product;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.BDDMockito.*;
 
+import kr.hhplus.be.server.domain.popular_product_snapshot.PopularDateRange;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;

@@ -5,7 +5,7 @@ import java.util.List;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
-import kr.hhplus.be.server.application.payment.pg.PaymentGatewayType;
+import kr.hhplus.be.server.domain.payment.PaymentGatewayType;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;

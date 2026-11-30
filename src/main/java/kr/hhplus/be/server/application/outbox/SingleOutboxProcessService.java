@@ -7,9 +7,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.stereotype.Service;
 
-import kr.hhplus.be.server.domain.outbox.OutboxBusinessTxService;
 import kr.hhplus.be.server.domain.outbox.OutboxEvent;
-import kr.hhplus.be.server.domain.outbox.OutboxStatusService;
 import kr.hhplus.be.server.infrastructure.persistence.outbox.OutboxEventRepository;
 import lombok.RequiredArgsConstructor;
 

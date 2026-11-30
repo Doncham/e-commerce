@@ -1,5 +1,9 @@
-package kr.hhplus.be.server.domain.outbox;
+package kr.hhplus.be.server.application.outbox;
 
+import kr.hhplus.be.server.domain.outbox.AggregateType;
+import kr.hhplus.be.server.domain.outbox.EventType;
+import kr.hhplus.be.server.domain.outbox.OutboxEvent;
+import kr.hhplus.be.server.domain.outbox.PaymentCompletedPayload;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;

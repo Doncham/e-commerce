@@ -3,7 +3,7 @@ package kr.hhplus.be.server.infrastructure.persistence.pg.toss;
 
 import org.springframework.stereotype.Component;
 
-import kr.hhplus.be.server.application.payment.pg.PaymentGatewayType;
+import kr.hhplus.be.server.domain.payment.PaymentGatewayType;
 import kr.hhplus.be.server.domain.payment.PaymentGatewayPort;
 import lombok.RequiredArgsConstructor;
 

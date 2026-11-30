@@ -31,7 +31,7 @@ import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
-import kr.hhplus.be.server.application.payment.pg.PaymentGatewayType;
+import kr.hhplus.be.server.domain.payment.PaymentGatewayType;
 import kr.hhplus.be.server.domain.payment.dto.GatewayConfirmResult;
 import kr.hhplus.be.server.domain.payment.dto.PaymentConfirmCommand;
 import kr.hhplus.be.server.infrastructure.persistence.pg.toss.exception.TossApiException;

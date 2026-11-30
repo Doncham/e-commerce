@@ -12,7 +12,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import kr.hhplus.be.server.application.payment.dto.PaymentCancelRequest;
 import kr.hhplus.be.server.infrastructure.persistence.pg.toss.PaymentGatewayRouter;
-import kr.hhplus.be.server.application.payment.pg.PaymentGatewayType;
+import kr.hhplus.be.server.domain.payment.PaymentGatewayType;
 import kr.hhplus.be.server.application.payment.pg.exception.PaymentGatewayTemporaryException;
 import kr.hhplus.be.server.application.paymentCancel.PaymentCancelStatusService;
 import kr.hhplus.be.server.domain.payment.PaymentGatewayPort;

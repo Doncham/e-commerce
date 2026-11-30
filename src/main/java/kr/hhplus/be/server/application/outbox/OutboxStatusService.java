@@ -1,5 +1,7 @@
-package kr.hhplus.be.server.domain.outbox;
+package kr.hhplus.be.server.application.outbox;
 
+import kr.hhplus.be.server.domain.outbox.BackoffPolicy;
+import kr.hhplus.be.server.domain.outbox.OutboxEvent;
 import java.time.LocalDateTime;
 
 import org.springframework.stereotype.Service;

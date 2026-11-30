@@ -1,4 +1,4 @@
-package kr.hhplus.be.server.domain.outbox;
+package kr.hhplus.be.server.application.outbox;
 
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;

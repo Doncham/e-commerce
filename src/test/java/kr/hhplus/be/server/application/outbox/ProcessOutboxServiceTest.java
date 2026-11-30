@@ -17,10 +17,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import kr.hhplus.be.server.domain.outbox.AggregateType;
 import kr.hhplus.be.server.domain.outbox.EventType;
-import kr.hhplus.be.server.domain.outbox.OutboxBusinessTxService;
 import kr.hhplus.be.server.domain.outbox.OutboxEvent;
 import kr.hhplus.be.server.domain.outbox.OutboxStatus;
-import kr.hhplus.be.server.domain.outbox.OutboxStatusService;
 import kr.hhplus.be.server.infrastructure.persistence.outbox.OutboxEventRepository;
 
 @ExtendWith(MockitoExtension.class)
