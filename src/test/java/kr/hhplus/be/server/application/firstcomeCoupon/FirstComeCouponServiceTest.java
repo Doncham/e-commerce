@@ -3,17 +3,14 @@ package kr.hhplus.be.server.application.firstcomeCoupon;
 import static org.assertj.core.api.AssertionsForClassTypes.*;
 import static org.mockito.BDDMockito.*;
 
-import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.data.redis.core.script.RedisScript;
-
 import kr.hhplus.be.server.application.firstcomeCoupon.metric.CouponApplyMetrics;
+import kr.hhplus.be.server.infrastructure.persistence.redis.CouponRequestRedisStore;
 
 @ExtendWith(MockitoExtension.class)
 class FirstComeCouponServiceTest {
@@ -24,10 +21,7 @@ class FirstComeCouponServiceTest {
 	private static final long QUANTITY_NOT_INITIALIZED = 4L;
 
 	@Mock
-	private StringRedisTemplate redis;
-
-	@Mock
-	private RedisScript<Long> couponApplyScript;
+	private CouponRequestRedisStore store;
 
 	@Mock
 	private CouponIssueAsyncService couponIssueAsyncService;
@@ -39,8 +33,7 @@ class FirstComeCouponServiceTest {
 	@BeforeEach
 	void setUp() {
 		service = new FirstComeCouponService(
-			redis,
-			couponApplyScript,
+			store,
 			couponIssueAsyncService,
 			couponApplyMetrics
 		);
@@ -62,11 +55,7 @@ class FirstComeCouponServiceTest {
 		// DTO 구조에 맞게 getStatus(), status() 등으로 수정
 		assertThat(response.getStatus()).isEqualTo(CouponApplyResponse.CouponApplyStatus.ACCEPTED);
 
-		verify(redis).execute(
-			eq(couponApplyScript),
-			eq(List.of("coupon:10:req", "coupon:10:quantity")),
-			eq("20")
-		);
+		verify(store).apply(couponId, userId);
 
 		verify(couponIssueAsyncService).issueAsync(userId, couponId);
 	}
@@ -162,7 +151,7 @@ class FirstComeCouponServiceTest {
 			.isInstanceOf(IllegalArgumentException.class)
 			.hasMessageContaining("couponId/userId must be > 0");
 
-		verifyNoInteractions(redis);
+		verifyNoInteractions(store);
 		verifyNoInteractions(couponIssueAsyncService);
 	}
 
@@ -173,17 +162,13 @@ class FirstComeCouponServiceTest {
 			.isInstanceOf(IllegalArgumentException.class)
 			.hasMessageContaining("couponId/userId must be > 0");
 
-		verifyNoInteractions(redis);
+		verifyNoInteractions(store);
 		verifyNoInteractions(couponIssueAsyncService);
 	}
 
 	private void givenRedisScriptResult(Long result) {
 		doReturn(result)
-			.when(redis)
-			.execute(
-				eq(couponApplyScript),
-				anyList(),
-				org.mockito.ArgumentMatchers.<Object>any()
-			);
+			.when(store)
+			.apply(anyLong(), anyLong());
 	}
 }

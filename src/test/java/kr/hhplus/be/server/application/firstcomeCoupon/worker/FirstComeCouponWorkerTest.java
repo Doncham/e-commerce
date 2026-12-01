@@ -19,9 +19,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.redis.core.SetOperations;
 import org.springframework.data.redis.core.StringRedisTemplate;
 
-import kr.hhplus.be.server.application.firstcomeCoupon.CouponClaimService;
 import kr.hhplus.be.server.application.firstcomeCoupon.CouponIssueProcessor;
-import kr.hhplus.be.server.application.firstcomeCoupon.CouponRedisKeys;
+import kr.hhplus.be.server.infrastructure.persistence.redis.CouponRedisKeys;
+import kr.hhplus.be.server.infrastructure.persistence.redis.CouponRequestRedisStore;
 
 @ExtendWith(MockitoExtension.class)
 class FirstComeCouponWorkerTest {
@@ -33,7 +33,7 @@ class FirstComeCouponWorkerTest {
 	private SetOperations<String, String> setOperations;
 
 	@Mock
-	private CouponClaimService couponClaimService;
+	private CouponRequestRedisStore store;
 
 	@Mock
 	private CouponIssueProcessor couponIssueProcessor;
@@ -52,14 +52,14 @@ class FirstComeCouponWorkerTest {
 	@DisplayName("선점한 모든 사용자의 쿠폰 발급을 처리한다")
 	void given_claimedUsers_when_recover_then_processesAllUsers() {
 		// given
-		when(couponClaimService.claim(1L, 100))
+		when(store.claim(1L, 100))
 			.thenReturn(List.of("10", "20"));
 
 		// when
 		worker.recover();
 
 		// then
-		verify(couponClaimService).claim(1L, 100);
+		verify(store).claim(1L, 100);
 		verify(couponIssueProcessor).process(1L, 10L);
 		verify(couponIssueProcessor).process(1L, 20L);
 	}
@@ -68,7 +68,7 @@ class FirstComeCouponWorkerTest {
 	@DisplayName("한 사용자 처리에서 예외가 발생해도 다음 사용자를 처리한다")
 	void given_firstUserProcessingFails_when_recover_then_processesNextUser() {
 		// given
-		when(couponClaimService.claim(1L, 100))
+		when(store.claim(1L, 100))
 			.thenReturn(List.of("10", "20"));
 
 		doThrow(new RuntimeException("Unexpected DB failure"))

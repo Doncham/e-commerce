@@ -1,4 +1,4 @@
-package kr.hhplus.be.server.application.firstcomeCoupon;
+package kr.hhplus.be.server.infrastructure.persistence.redis;
 
 public class CouponRedisKeys {
 	// 생성 막기, 다 static 이잖아

@@ -15,6 +15,8 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
+import kr.hhplus.be.server.infrastructure.persistence.redis.CouponRedisKeys;
+
 @SpringBootTest
 @ActiveProfiles("test")
 class FirstComeCouponServiceIntegrationTest {

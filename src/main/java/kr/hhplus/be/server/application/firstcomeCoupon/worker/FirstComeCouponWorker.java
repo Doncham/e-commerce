@@ -8,8 +8,8 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import kr.hhplus.be.server.application.firstcomeCoupon.CouponIssueProcessor;
-import kr.hhplus.be.server.application.firstcomeCoupon.CouponRedisKeys;
-import kr.hhplus.be.server.application.firstcomeCoupon.CouponClaimService;
+import kr.hhplus.be.server.infrastructure.persistence.redis.CouponRedisKeys;
+import kr.hhplus.be.server.infrastructure.persistence.redis.CouponRequestRedisStore;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -20,7 +20,7 @@ public class FirstComeCouponWorker {
 	private static final int CLAIM_SIZE = 100;
 
 	private final StringRedisTemplate redis;
-	private final CouponClaimService couponClaimService;
+	private final CouponRequestRedisStore store;
 	private final CouponIssueProcessor couponIssueProcessor;
 
 	@Scheduled(fixedDelay = 1000)
@@ -34,7 +34,7 @@ public class FirstComeCouponWorker {
 			long couponId = Long.parseLong(couponIdValue);
 
 			List<String> claimedUsers =
-				couponClaimService.claim(
+				store.claim(
 					couponId,
 					CLAIM_SIZE
 				);

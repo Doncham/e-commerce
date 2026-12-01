@@ -2,13 +2,10 @@ package kr.hhplus.be.server.application.firstcomeCoupon;
 
 import static kr.hhplus.be.server.application.firstcomeCoupon.metric.CouponApplyMetricResult.*;
 
-import java.util.List;
-
-import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Service;
 
 import kr.hhplus.be.server.application.firstcomeCoupon.metric.CouponApplyMetrics;
+import kr.hhplus.be.server.infrastructure.persistence.redis.CouponRequestRedisStore;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -22,8 +19,7 @@ public class FirstComeCouponService {
 	private static final long SOLD_OUT_RESULT = 3L;
 	private static final long QUANTITY_NOT_INITIALIZED_RESULT = 4L;
 
-	private final StringRedisTemplate redis;
-	private final RedisScript<Long> couponApplyScript;
+	private final CouponRequestRedisStore store;
 	private final CouponIssueAsyncService couponIssueAsyncService;
 	private final CouponApplyMetrics couponApplyMetrics;
 
@@ -34,18 +30,9 @@ public class FirstComeCouponService {
 			);
 		}
 
-		String reqKey = CouponRedisKeys.reqKey(couponId);
-		String quantityKey = CouponRedisKeys.quantityKey(couponId);
-
 		Long result;
 		try {
-			result = redis.execute(
-				couponApplyScript,
-				// KEYS[1] = reqKey, KEYS[2] = quantityKey
-				List.of(reqKey, quantityKey),
-				// ARGV[1] = userId
-				String.valueOf(userId)
-			);
+			result = store.apply(couponId, userId);
 		} catch (RuntimeException exception) {
 			couponApplyMetrics.increment(REDIS_ERROR);
 			throw exception;

@@ -1,16 +1,15 @@
 package kr.hhplus.be.server.api.test;
 
-import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import kr.hhplus.be.server.infrastructure.persistence.redis.CouponRequestRedisStore;
 import kr.hhplus.be.server.infrastructure.persistence.userCoupon.UserCouponRepository;
 import lombok.RequiredArgsConstructor;
 
@@ -20,7 +19,7 @@ public class WarmupService {
 
 	private final ObjectMapper objectMapper;
 	private final StringRedisTemplate redis;
-	private final RedisScript<Long> couponApplyScript;
+	private final CouponRequestRedisStore couponRequestRedisStore;
 	private final AsyncWarmupService asyncWarmupService;
 
 	private final AtomicLong warmupSeq = new AtomicLong();
@@ -32,13 +31,8 @@ public class WarmupService {
 
 		// 2. Redis / Redisson / Netty 경로 warm-up
 		long seq = warmupSeq.incrementAndGet();
-		redis.execute(
-			couponApplyScript,
-			// 2번째 key는 실제로 테스트에서 쓰는 key지만 조회만 함.
-			List.of("warmup:req", "coupon:1:quantity"),
-			// 유저가 중복되면 중복 발급 응답 반환
-			"warmup-user" + seq
-		);
+		// 유저가 중복되면 중복 발급 응답 반환
+		couponRequestRedisStore.warmupApply("warmup-user" + seq);
 
 		// 3. dummy key로 Redis ZSET ADD
 		redis.opsForZSet().add(
@@ -58,7 +52,7 @@ public class WarmupService {
 	}
 
 	public void deleteKey() {
-		redis.delete("warmup:req");
+		redis.delete(CouponRequestRedisStore.WARMUP_REQ_KEY);
 		redis.delete("warmup:coupon:req");
 	}
 

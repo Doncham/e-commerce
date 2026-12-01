@@ -3,6 +3,7 @@ package kr.hhplus.be.server.application.firstcomeCoupon;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
 
+import kr.hhplus.be.server.infrastructure.persistence.redis.CouponRequestRedisStore;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -12,7 +13,7 @@ import lombok.extern.slf4j.Slf4j;
 public class CouponIssueProcessor {
 
 	private final CouponIssueTxService issueService;
-	private final CouponClaimService couponClaimService;
+	private final CouponRequestRedisStore store;
 
 	public void process(long couponId, long userId) {
 		try {
@@ -54,7 +55,7 @@ public class CouponIssueProcessor {
 
 		try {
 			// score 1로 변경
-			couponClaimService.complete(couponId, userId);
+			store.complete(couponId, userId);
 
 		} catch (Exception e) {
 

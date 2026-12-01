@@ -1,4 +1,4 @@
-package kr.hhplus.be.server.application.firstcomeCoupon;
+package kr.hhplus.be.server.infrastructure.persistence.redis;
 
 import static org.assertj.core.api.Assertions.*;
 
@@ -13,27 +13,19 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 @SpringBootTest
 @ActiveProfiles("test")
-class CouponClaimScoreIntegrationTest {
+class CouponRequestRedisStoreIntegrationTest {
 
 	private static final long COUPON_ID = 9001L;
 	private static final long USER_ID = 100L;
 
 	@Autowired
-	private FirstComeCouponService firstComeCouponService;
-
-	@Autowired
-	private CouponClaimService couponClaimService;
+	private CouponRequestRedisStore store;
 
 	@Autowired
 	private StringRedisTemplate redis;
-
-	// 비동기 발급이 score를 완료(1)로 바꾸지 않도록 막는다.
-	@MockitoBean
-	private CouponIssueAsyncService couponIssueAsyncService;
 
 	@BeforeEach
 	void setUp() {
@@ -51,7 +43,7 @@ class CouponClaimScoreIntegrationTest {
 	void given_newRequest_when_apply_then_scoreIsRedisTimeInMillis() {
 		long before = redisNowMillis();
 
-		firstComeCouponService.apply(USER_ID, COUPON_ID);
+		store.apply(COUPON_ID, USER_ID);
 
 		long after = redisNowMillis();
 		assertThat(scoreOf(USER_ID)).isBetween((double) before, (double) after);
@@ -60,9 +52,9 @@ class CouponClaimScoreIntegrationTest {
 	@Test
 	@DisplayName("방금 접수한 요청은 선점하지 않는다")
 	void given_justAppliedRequest_when_claim_then_notClaimed() {
-		firstComeCouponService.apply(USER_ID, COUPON_ID);
+		store.apply(COUPON_ID, USER_ID);
 
-		assertThat(couponClaimService.claim(COUPON_ID, 100)).isEmpty();
+		assertThat(store.claim(COUPON_ID, 100)).isEmpty();
 	}
 
 	@Test
@@ -72,7 +64,7 @@ class CouponClaimScoreIntegrationTest {
 		addRequest(101L, now - 61_000);
 		addRequest(102L, now - 50_000);
 
-		assertThat(couponClaimService.claim(COUPON_ID, 100)).containsExactly("101");
+		assertThat(store.claim(COUPON_ID, 100)).containsExactly("101");
 	}
 
 	@Test
@@ -81,20 +73,48 @@ class CouponClaimScoreIntegrationTest {
 		addRequest(USER_ID, redisNowMillis() - 61_000);
 		long before = redisNowMillis();
 
-		couponClaimService.claim(COUPON_ID, 100);
+		store.claim(COUPON_ID, 100);
 
 		long after = redisNowMillis();
 		assertThat(scoreOf(USER_ID))
 			.isBetween((double) before + 10_000, (double) after + 10_000);
-		assertThat(couponClaimService.claim(COUPON_ID, 100)).isEmpty();
+		assertThat(store.claim(COUPON_ID, 100)).isEmpty();
 	}
 
 	@Test
 	@DisplayName("완료한 요청(score=1)은 선점하지 않는다")
 	void given_completedRequest_when_claim_then_notClaimed() {
-		couponClaimService.complete(COUPON_ID, USER_ID);
+		store.complete(COUPON_ID, USER_ID);
 
-		assertThat(couponClaimService.claim(COUPON_ID, 100)).isEmpty();
+		assertThat(store.claim(COUPON_ID, 100)).isEmpty();
+	}
+
+	@Test
+	@DisplayName("접수 결과 코드는 성공 1, 중복 2, 수량 소진 3, 수량 미설정 4이다")
+	void given_variousStates_when_apply_then_returnsScriptResultCode() {
+		redis.opsForValue().set(CouponRedisKeys.quantityKey(COUPON_ID), "1");
+
+		assertThat(store.apply(COUPON_ID, 100L)).isEqualTo(1L);
+		assertThat(store.apply(COUPON_ID, 100L)).isEqualTo(3L);
+		assertThat(store.apply(COUPON_ID, 101L)).isEqualTo(3L);
+
+		redis.opsForValue().set(CouponRedisKeys.quantityKey(COUPON_ID), "2");
+		assertThat(store.apply(COUPON_ID, 100L)).isEqualTo(2L);
+
+		redis.delete(CouponRedisKeys.quantityKey(COUPON_ID));
+		assertThat(store.apply(COUPON_ID, 102L)).isEqualTo(4L);
+	}
+
+	@Test
+	@DisplayName("warm-up 접수는 전용 ZSET에만 기록한다")
+	void given_quantityExists_when_warmupApply_then_writesOnlyWarmupKey() {
+		redis.opsForValue().set(CouponRedisKeys.quantityKey(1L), "1000000");
+
+		store.warmupApply("warmup-user-test");
+
+		assertThat(redis.opsForZSet().score(CouponRequestRedisStore.WARMUP_REQ_KEY, "warmup-user-test"))
+			.isNotNull();
+		assertThat(redis.hasKey(CouponRedisKeys.reqKey(1L))).isFalse();
 	}
 
 	private void addRequest(long userId, long score) {
@@ -123,5 +143,8 @@ class CouponClaimScoreIntegrationTest {
 	private void deleteKeys() {
 		redis.delete(CouponRedisKeys.reqKey(COUPON_ID));
 		redis.delete(CouponRedisKeys.quantityKey(COUPON_ID));
+		redis.delete(CouponRequestRedisStore.WARMUP_REQ_KEY);
+		redis.delete(CouponRedisKeys.quantityKey(1L));
+		redis.delete(CouponRedisKeys.reqKey(1L));
 	}
 }

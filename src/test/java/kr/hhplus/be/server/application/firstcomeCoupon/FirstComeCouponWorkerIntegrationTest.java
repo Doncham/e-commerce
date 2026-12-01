@@ -18,6 +18,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import kr.hhplus.be.server.application.firstcomeCoupon.worker.FirstComeCouponWorker;
 import kr.hhplus.be.server.domain.usercoupon.UserCoupon;
+import kr.hhplus.be.server.infrastructure.persistence.redis.CouponRedisKeys;
 import kr.hhplus.be.server.infrastructure.persistence.userCoupon.UserCouponRepository;
 
 @SpringBootTest
