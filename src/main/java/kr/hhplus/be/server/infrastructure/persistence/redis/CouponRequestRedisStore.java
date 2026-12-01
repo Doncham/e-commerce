@@ -9,6 +9,7 @@ import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Component;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 /**
  * 선착순 쿠폰 신청 ZSET(coupon:{id}:req)을 다룬다.
@@ -20,6 +21,7 @@ import lombok.RequiredArgsConstructor;
  *
  * 선점 대상은 2 <= score <= 현재 시각 - 1분 이다.
  */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class CouponRequestRedisStore {
@@ -39,15 +41,22 @@ public class CouponRequestRedisStore {
 
 	private final StringRedisTemplate redis;
 
-	/**
-	 * @return 1 접수 성공, 2 중복 신청, 3 수량 소진, 4 수량 미설정
-	 */
-	public Long apply(long couponId, long userId) {
-		return executeApply(
+	public CouponApplyResult apply(long couponId, long userId) {
+		Long code = executeApply(
 			CouponRedisKeys.reqKey(couponId),
 			CouponRedisKeys.quantityKey(couponId),
 			String.valueOf(userId)
 		);
+
+		CouponApplyResult result = CouponApplyResult.from(code);
+
+		if (result == CouponApplyResult.UNKNOWN) {
+			log.error(
+				"Unknown coupon apply script result. code={}, couponId={}, userId={}", code, couponId, userId
+			);
+		}
+
+		return result;
 	}
 
 	// 접수 스크립트 경로를 데운다. 수량 키(쿠폰 1)는 읽기만 한다.

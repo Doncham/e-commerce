@@ -90,19 +90,19 @@ class CouponRequestRedisStoreIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("접수 결과 코드는 성공 1, 중복 2, 수량 소진 3, 수량 미설정 4이다")
-	void given_variousStates_when_apply_then_returnsScriptResultCode() {
+	@DisplayName("접수 상태에 따라 스크립트 결과를 enum으로 반환한다")
+	void given_variousStates_when_apply_then_returnsApplyResult() {
 		redis.opsForValue().set(CouponRedisKeys.quantityKey(COUPON_ID), "1");
 
-		assertThat(store.apply(COUPON_ID, 100L)).isEqualTo(1L);
-		assertThat(store.apply(COUPON_ID, 100L)).isEqualTo(3L);
-		assertThat(store.apply(COUPON_ID, 101L)).isEqualTo(3L);
+		assertThat(store.apply(COUPON_ID, 100L)).isEqualTo(CouponApplyResult.ACCEPTED);
+		assertThat(store.apply(COUPON_ID, 100L)).isEqualTo(CouponApplyResult.SOLD_OUT);
+		assertThat(store.apply(COUPON_ID, 101L)).isEqualTo(CouponApplyResult.SOLD_OUT);
 
 		redis.opsForValue().set(CouponRedisKeys.quantityKey(COUPON_ID), "2");
-		assertThat(store.apply(COUPON_ID, 100L)).isEqualTo(2L);
+		assertThat(store.apply(COUPON_ID, 100L)).isEqualTo(CouponApplyResult.DUPLICATE);
 
 		redis.delete(CouponRedisKeys.quantityKey(COUPON_ID));
-		assertThat(store.apply(COUPON_ID, 102L)).isEqualTo(4L);
+		assertThat(store.apply(COUPON_ID, 102L)).isEqualTo(CouponApplyResult.QUANTITY_NOT_INITIALIZED);
 	}
 
 	@Test
