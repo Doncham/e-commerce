@@ -133,7 +133,7 @@ class FirstComeCouponWorkerIntegrationTest {
 	}
 
 	private void addClaimableRequest(long userId) {
-		// Lua의 조회 범위는 2 <= score <= Redis 현재 시각이다.
+		// Lua의 조회 범위는 2 <= score <= Redis 현재 시각 - 1분이다.
 		redis.opsForZSet().add(
 			CouponRedisKeys.reqKey(COUPON_ID),
 			String.valueOf(userId),

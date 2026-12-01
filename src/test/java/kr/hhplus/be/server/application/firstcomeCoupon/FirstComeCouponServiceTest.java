@@ -3,9 +3,6 @@ package kr.hhplus.be.server.application.firstcomeCoupon;
 import static org.assertj.core.api.AssertionsForClassTypes.*;
 import static org.mockito.BDDMockito.*;
 
-import java.time.Clock;
-import java.time.Instant;
-import java.time.ZoneId;
 import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -39,17 +36,11 @@ class FirstComeCouponServiceTest {
 
 	private FirstComeCouponService service;
 
-	private final Clock fixedClock = Clock.fixed(
-		Instant.parse("2026-05-30T00:00:00Z"),
-		ZoneId.of("Asia/Seoul")
-	);
-
 	@BeforeEach
 	void setUp() {
 		service = new FirstComeCouponService(
 			redis,
 			couponApplyScript,
-			fixedClock,
 			couponIssueAsyncService,
 			couponApplyMetrics
 		);
@@ -74,8 +65,7 @@ class FirstComeCouponServiceTest {
 		verify(redis).execute(
 			eq(couponApplyScript),
 			eq(List.of("coupon:10:req", "coupon:10:quantity")),
-			eq("20"),
-			eq(String.valueOf(fixedClock.instant().getEpochSecond()))
+			eq("20")
 		);
 
 		verify(couponIssueAsyncService).issueAsync(userId, couponId);
@@ -193,7 +183,6 @@ class FirstComeCouponServiceTest {
 			.execute(
 				eq(couponApplyScript),
 				anyList(),
-				org.mockito.ArgumentMatchers.<Object>any(),
 				org.mockito.ArgumentMatchers.<Object>any()
 			);
 	}

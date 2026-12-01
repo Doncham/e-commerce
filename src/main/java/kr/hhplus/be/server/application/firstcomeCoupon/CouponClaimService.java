@@ -15,6 +15,8 @@ import lombok.RequiredArgsConstructor;
 public class CouponClaimService {
 	// 10초 동안 점유
 	private static final long LEASE_MILLIS = 10_000L;
+	// score가 1분 이상 지난 요청만 선점 대상
+	private static final long CLAIM_DELAY_MILLIS = 60_000L;
 
 	private final StringRedisTemplate redis;
 
@@ -33,7 +35,8 @@ public class CouponClaimService {
 			CLAIM_SCRIPT,
 			List.of(CouponRedisKeys.reqKey((int) couponId)),
 			String.valueOf(LEASE_MILLIS),
-			String.valueOf(limit)
+			String.valueOf(limit),
+			String.valueOf(CLAIM_DELAY_MILLIS)
 		);
 
 		if (result == null || result.isEmpty()) {

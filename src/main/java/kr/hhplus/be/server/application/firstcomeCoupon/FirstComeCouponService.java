@@ -2,7 +2,6 @@ package kr.hhplus.be.server.application.firstcomeCoupon;
 
 import static kr.hhplus.be.server.application.firstcomeCoupon.metric.CouponApplyMetricResult.*;
 
-import java.time.Clock;
 import java.util.List;
 
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -25,7 +24,6 @@ public class FirstComeCouponService {
 
 	private final StringRedisTemplate redis;
 	private final RedisScript<Long> couponApplyScript;
-	private final Clock clock;
 	private final CouponIssueAsyncService couponIssueAsyncService;
 	private final CouponApplyMetrics couponApplyMetrics;
 
@@ -37,21 +35,16 @@ public class FirstComeCouponService {
 		}
 
 		String reqKey = CouponRedisKeys.reqKey(couponId);
-		String quantityKey =
-			CouponRedisKeys.quantityKey(couponId);
+		String quantityKey = CouponRedisKeys.quantityKey(couponId);
 
 		Long result;
-
 		try {
 			result = redis.execute(
 				couponApplyScript,
 				// KEYS[1] = reqKey, KEYS[2] = quantityKey
 				List.of(reqKey, quantityKey),
-				// ARGV[1] = userId, ARGV[2] = currentEpochSecond
-				String.valueOf(userId),
-				String.valueOf(
-					clock.instant().getEpochSecond()
-				)
+				// ARGV[1] = userId
+				String.valueOf(userId)
 			);
 		} catch (RuntimeException exception) {
 			couponApplyMetrics.increment(REDIS_ERROR);

@@ -2,7 +2,6 @@
 -- KEYS[2] = quantityKey  coupon:{id}:quantity
 
 -- ARGV[1] = userId
--- ARGV[2] = score
 
 -- return code
 -- 1 = ACCEPTED
@@ -14,7 +13,13 @@ local reqKey = KEYS[1]
 local quantityKey = KEYS[2]
 
 local userId = ARGV[1]
-local score = tonumber(ARGV[2])
+
+-- score = 접수 시각(ms). claim과 같은 Redis 서버 시간을 사용
+local time = redis.call('TIME')
+
+local score =
+    tonumber(time[1]) * 1000
+    + math.floor(tonumber(time[2]) / 1000)
 
 local quantity = tonumber(redis.call("GET", quantityKey))
 

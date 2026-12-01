@@ -1,6 +1,5 @@
 package kr.hhplus.be.server.api.test;
 
-import java.time.Clock;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -22,7 +21,6 @@ public class WarmupService {
 	private final ObjectMapper objectMapper;
 	private final StringRedisTemplate redis;
 	private final RedisScript<Long> couponApplyScript;
-	private final Clock clock;
 	private final AsyncWarmupService asyncWarmupService;
 
 	private final AtomicLong warmupSeq = new AtomicLong();
@@ -39,8 +37,7 @@ public class WarmupService {
 			// 2번째 key는 실제로 테스트에서 쓰는 key지만 조회만 함.
 			List.of("warmup:req", "coupon:1:quantity"),
 			// 유저가 중복되면 중복 발급 응답 반환
-			"warmup-user" + seq,
-			String.valueOf(clock.instant().getEpochSecond())
+			"warmup-user" + seq
 		);
 
 		// 3. dummy key로 Redis ZSET ADD
