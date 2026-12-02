@@ -31,6 +31,9 @@ spring:
     password: app1234
     driver-class-name: com.mysql.cj.jdbc.Driver
 app:
+  # 관리자용 API의 X-Internal-Token. 비어 있으면 해당 API는 모든 요청을 거절한다.
+  internal:
+    token: ${INTERNAL_API_TOKEN:}
 #  datasource:
 #    primary:
 #      #url: jdbc:mysql://localhost:6401/ecdb

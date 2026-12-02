@@ -1,14 +1,12 @@
 package kr.hhplus.be.server.application.firstcomeCoupon.worker;
 
 import java.util.List;
-import java.util.Set;
 
-import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import kr.hhplus.be.server.application.firstcomeCoupon.CouponIssueProcessor;
-import kr.hhplus.be.server.infrastructure.persistence.redis.CouponRedisKeys;
+import kr.hhplus.be.server.infrastructure.persistence.redis.ActiveCouponRegistry;
 import kr.hhplus.be.server.infrastructure.persistence.redis.CouponRequestRedisStore;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -19,20 +17,14 @@ import lombok.extern.slf4j.Slf4j;
 public class FirstComeCouponWorker {
 	private static final int CLAIM_SIZE = 100;
 
-	private final StringRedisTemplate redis;
+	private final ActiveCouponRegistry activeCouponRegistry;
 	private final CouponRequestRedisStore store;
 	private final CouponIssueProcessor couponIssueProcessor;
 
 	@Scheduled(fixedDelay = 1000)
 	public void recover() {
 		// event 진행 중인 couponId들을 가져오기
-		Set<String> couponIdSet = redis.opsForSet().members(CouponRedisKeys.eventCouponKey());
-
-		if(couponIdSet == null || couponIdSet.isEmpty()) return;
-
-		for (String couponIdValue : couponIdSet) {
-			long couponId = Long.parseLong(couponIdValue);
-
+		for (long couponId : activeCouponRegistry.getActiveCouponIds()) {
 			List<String> claimedUsers =
 				store.claim(
 					couponId,

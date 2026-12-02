@@ -59,6 +59,14 @@ public class CouponRequestRedisStore {
 		return result;
 	}
 
+	// 수량 키가 있어야 접수 스크립트가 신청을 받는다. 신청 ZSET은 건드리지 않는다.
+	public void initializeQuantity(long couponId, long quantity) {
+		redis.opsForValue().set(
+			CouponRedisKeys.quantityKey(couponId),
+			String.valueOf(quantity)
+		);
+	}
+
 	// 접수 스크립트 경로를 데운다. 수량 키(쿠폰 1)는 읽기만 한다.
 	public void warmupApply(String member) {
 		executeApply(WARMUP_REQ_KEY, CouponRedisKeys.quantityKey(1L), member);

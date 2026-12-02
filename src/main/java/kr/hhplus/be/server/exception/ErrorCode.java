@@ -35,6 +35,7 @@ public enum ErrorCode {
 	POINT_NOT_ENOUGH(HttpStatus.CONFLICT,"POINT_007", "포인트 부족"),
 	STOCK_NOT_SUFFICIENT(HttpStatus.CONFLICT, "INVENTORY_002","상품 재고 부족"),
 	COUPON_EXPIRED(HttpStatus.CONFLICT, "COUPON_002","쿠폰 만료"),
+	COUPON_EVENT_NOT_STARTABLE(HttpStatus.CONFLICT, "COUPON_005", "이벤트를 시작할 수 없는 쿠폰입니다."),
 	COUPON_FOR_USER_LIMIT_EXCEED(HttpStatus.CONFLICT, "COUPON_003","유저 쿠폰 발급 한도 초과"),
 	COUPON_ISSUE_LIMIT_EXCEED(HttpStatus.CONFLICT, "COUPON_004","쿠폰 발급 한도 초과"),
 	PAYMENT_ALREADY_PAID(HttpStatus.CONFLICT, "PAYMENT_004","이미 결제됨(결제)"),
@@ -46,6 +47,9 @@ public enum ErrorCode {
 	ANOTHER_PAYMENT_CONFIRMING(HttpStatus.CONFLICT, "PAYMENT_006", "다른 결제가 진행중입니다."),
 	PAYMENT_NOT_CONFIRMABLE(HttpStatus.CONFLICT, "PAYMENT_007", "현재 결제는 승인할 수 없는 상태입낟."),
 	PAYMENT_CONSISTENCY_ERROR(HttpStatus.CONFLICT, "PAYMENT_007", "현재 결제와 주문의 정합성이 깨진 상태 입니다."),
+	// 401 Unauthorized
+	INVALID_INTERNAL_TOKEN(HttpStatus.UNAUTHORIZED, "AUTH_001", "인증에 실패했습니다."),
+
 	// 429 Too Many Request (락 획득 실패)
 	COUPON_ISSUE_BUSY(HttpStatus.TOO_MANY_REQUESTS, "COUPON_004","쿠폰 발급락 획득 실패"),
 

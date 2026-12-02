@@ -54,6 +54,13 @@ public class Coupon extends BaseTimeEntity {
 		return endAt.isBefore(LocalDateTime.now());
 	}
 
+	public boolean canStartEvent(LocalDateTime now) {
+		return Boolean.TRUE.equals(isActive)
+			&& issueLimit != null && issueLimit >= 1
+			&& startAt != null && !now.isBefore(startAt)
+			&& endAt != null && !now.isAfter(endAt);
+	}
+
 	public boolean hasStock() {
 		return issuedCount < issueLimit;
 	}

@@ -117,6 +117,20 @@ class CouponRequestRedisStoreIntegrationTest {
 		assertThat(redis.hasKey(CouponRedisKeys.reqKey(1L))).isFalse();
 	}
 
+	@Test
+	@DisplayName("수량을 다시 설정해도 TTL 없이 저장하고 기존 신청 목록은 유지한다")
+	void given_existingRequest_when_initializeQuantity_then_keepsRequests() {
+		store.initializeQuantity(COUPON_ID, 5L);
+		store.apply(COUPON_ID, USER_ID);
+
+		store.initializeQuantity(COUPON_ID, 5L);
+
+		String quantityKey = CouponRedisKeys.quantityKey(COUPON_ID);
+		assertThat(redis.opsForValue().get(quantityKey)).isEqualTo("5");
+		assertThat(redis.getExpire(quantityKey)).isEqualTo(-1L);
+		assertThat(store.apply(COUPON_ID, USER_ID)).isEqualTo(CouponApplyResult.DUPLICATE);
+	}
+
 	private void addRequest(long userId, long score) {
 		redis.opsForZSet().add(
 			CouponRedisKeys.reqKey(COUPON_ID),
