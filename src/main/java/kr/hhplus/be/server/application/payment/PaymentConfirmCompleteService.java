@@ -135,7 +135,8 @@ public class PaymentConfirmCompleteService {
 				reservationProcessor.confirm(order);
 				payment.paymentSuccess(approvedAt);
 				order.paid();
-				// 기존 성공 Outbox 저장 코드가 있다면 이 위치에서 같은 TX로 실행한다.
+				// 인기상품 집계는 주문 확정과 같은 TX에서 아웃박스에 저장하고, 스케줄러가 비동기로 반영한다.
+				outboxPublisher.publishPopularIncrement(order, approvedAt);
 			}
 			case FAILED -> {
 				reservationProcessor.release(order, ReservationReleaseReason.PAYMENT_FAILED);
