@@ -1,7 +1,8 @@
-# 🛍️ HangHaePlus Server — E-Commerce Backend
+# 🛍️ Server — E-Commerce Backend
 
 ## 프로젝트 개요
-HangHaePlus는 Spring Boot 기반의 전자상거래 백엔드 서버로, 상품 조회·장바구니·주문·결제·쿠폰 관리까지의 전 과정을 다루는 시스템입니다.
+Spring Boot로 만든 이커머스 백엔드입니다. 선착순 쿠폰의 초과·중복 발급 방지, 응답이 불확실한 PG 결제의 확정,
+아웃박스 기반 후속 처리처럼 **동시성과 장애 상황의 정합성**을 중점적으로 다룹니다.
 
 ## 🗂️ 문서
 - [API 명세서](https://github.com/Doncham/e-commerce/blob/readme/docs/openapi.yaml)
