@@ -119,8 +119,12 @@ public class Inventory extends BaseTimeEntity {
 		reserved -= qty;
 		stock -= qty;
 	}
-	public void restoreOne() {
-		stock++;
+	// 결제 취소로 이미 차감한 재고를 되돌린다.
+	public void restore(long qty) {
+		validatePositiveQuantity(qty);
+		validateStockInvariant();
+
+		stock += qty;
 	}
 
 	private void validateStockInvariant() {
