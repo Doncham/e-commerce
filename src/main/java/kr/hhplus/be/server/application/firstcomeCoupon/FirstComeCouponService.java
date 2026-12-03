@@ -2,14 +2,11 @@ package kr.hhplus.be.server.application.firstcomeCoupon;
 
 import static kr.hhplus.be.server.application.firstcomeCoupon.metric.CouponApplyMetricResult.*;
 
-import java.time.Clock;
-import java.util.List;
-
-import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Service;
 
 import kr.hhplus.be.server.application.firstcomeCoupon.metric.CouponApplyMetrics;
+import kr.hhplus.be.server.infrastructure.persistence.redis.CouponApplyResult;
+import kr.hhplus.be.server.infrastructure.persistence.redis.CouponRequestRedisStore;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -18,14 +15,7 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class FirstComeCouponService {
 
-	private static final long ACCEPTED_RESULT = 1L;
-	private static final long DUPLICATE_RESULT = 2L;
-	private static final long SOLD_OUT_RESULT = 3L;
-	private static final long QUANTITY_NOT_INITIALIZED_RESULT = 4L;
-
-	private final StringRedisTemplate redis;
-	private final RedisScript<Long> couponApplyScript;
-	private final Clock clock;
+	private final CouponRequestRedisStore store;
 	private final CouponIssueAsyncService couponIssueAsyncService;
 	private final CouponApplyMetrics couponApplyMetrics;
 
@@ -36,84 +26,76 @@ public class FirstComeCouponService {
 			);
 		}
 
-		String reqKey = CouponRedisKeys.reqKey(couponId);
-		String quantityKey =
-			CouponRedisKeys.quantityKey(couponId);
-
-		Long result;
-
+		CouponApplyResult result;
 		try {
-			result = redis.execute(
-				couponApplyScript,
-				// KEYS[1] = reqKey, KEYS[2] = quantityKey
-				List.of(reqKey, quantityKey),
-				// ARGV[1] = userId, ARGV[2] = currentEpochSecond
-				String.valueOf(userId),
-				String.valueOf(
-					clock.instant().getEpochSecond()
-				)
-			);
+			result = store.apply(couponId, userId);
 		} catch (RuntimeException exception) {
 			couponApplyMetrics.increment(REDIS_ERROR);
 			throw exception;
 		}
 
-		if (result == null) {
-			couponApplyMetrics.increment(NULL_RESULT);
+		// default를 두지 않는다. 결과가 추가되면 컴파일 오류로 처리 누락을 알 수 있다.
+		return switch (result) {
+			case ACCEPTED -> accept(userId, couponId);
+			case DUPLICATE -> {
+				couponApplyMetrics.increment(DUPLICATE);
 
-			throw new IllegalStateException(
-				"Redis script returned null"
-			);
-		}
+				yield CouponApplyResponse.fail(
+					CouponApplyResponse.CouponApplyStatus.DUPLICATE,
+					"이미 신청했습니다."
+				);
+			}
+			case SOLD_OUT -> {
+				couponApplyMetrics.increment(SOLD_OUT);
 
-		if (result == ACCEPTED_RESULT) {
-			couponApplyMetrics.increment(ACCEPTED);
-			//System.out.println("CouponThread: " + Thread.currentThread().getId() +", || userId: " + userId + ". || couponId:" + couponId + "mili:" + System.currentTimeMillis());
-			couponIssueAsyncService.issueAsync(
-				userId,
-				couponId
-			);
-			//System.out.println("CouponThread: " + Thread.currentThread().getId() +", || userId: " + userId + ". || couponId:" + couponId + "mili:" + System.currentTimeMillis());
+				yield CouponApplyResponse.fail(
+					CouponApplyResponse.CouponApplyStatus.SOLD_OUT,
+					"쿠폰이 모두 소진되었습니다."
+				);
+			}
+			case ENDED -> {
+				couponApplyMetrics.increment(ENDED);
 
-			return CouponApplyResponse.ok(
-				CouponApplyResponse.CouponApplyStatus.ACCEPTED,
-				"신청 접수"
-			);
-		}
+				yield CouponApplyResponse.fail(
+					CouponApplyResponse.CouponApplyStatus.ENDED,
+					"이벤트가 종료되었습니다."
+				);
+			}
+			case QUANTITY_NOT_INITIALIZED -> {
+				couponApplyMetrics.increment(QUANTITY_NOT_INITIALIZED);
 
-		if (result == DUPLICATE_RESULT) {
-			couponApplyMetrics.increment(DUPLICATE);
+				throw new IllegalStateException(
+					"Coupon quantity is not initialized. couponId="
+						+ couponId
+				);
+			}
+			case NULL_RESULT -> {
+				couponApplyMetrics.increment(NULL_RESULT);
 
-			return CouponApplyResponse.fail(
-				CouponApplyResponse.CouponApplyStatus.DUPLICATE,
-				"이미 신청했습니다."
-			);
-		}
+				throw new IllegalStateException(
+					"Redis script returned null"
+				);
+			}
+			case UNKNOWN -> {
+				couponApplyMetrics.increment(UNKNOWN_RESULT);
 
-		if (result == SOLD_OUT_RESULT) {
-			couponApplyMetrics.increment(SOLD_OUT);
+				throw new IllegalStateException(
+					"Unknown script result. couponId=" + couponId
+				);
+			}
+		};
+	}
 
-			return CouponApplyResponse.fail(
-				CouponApplyResponse.CouponApplyStatus.SOLD_OUT,
-				"쿠폰이 모두 소진되었습니다."
-			);
-		}
+	private CouponApplyResponse accept(long userId, long couponId) {
+		couponApplyMetrics.increment(ACCEPTED);
+		couponIssueAsyncService.issueAsync(
+			userId,
+			couponId
+		);
 
-		if (result == QUANTITY_NOT_INITIALIZED_RESULT) {
-			couponApplyMetrics.increment(
-				QUANTITY_NOT_INITIALIZED
-			);
-
-			throw new IllegalStateException(
-				"Coupon quantity is not initialized. couponId="
-					+ couponId
-			);
-		}
-
-		couponApplyMetrics.increment(UNKNOWN_RESULT);
-
-		throw new IllegalStateException(
-			"Unknown script result: " + result
+		return CouponApplyResponse.ok(
+			CouponApplyResponse.CouponApplyStatus.ACCEPTED,
+			"신청 접수"
 		);
 	}
 }

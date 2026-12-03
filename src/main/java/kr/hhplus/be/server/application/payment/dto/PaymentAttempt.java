@@ -1,6 +1,6 @@
 package kr.hhplus.be.server.application.payment.dto;
 
-import kr.hhplus.be.server.api.payment.request.PaymentGatewayRequest;
+import kr.hhplus.be.server.application.payment.pg.PaymentGatewayRequest;
 import kr.hhplus.be.server.domain.order.Order;
 import kr.hhplus.be.server.domain.order.OrderStatus;
 import lombok.Getter;

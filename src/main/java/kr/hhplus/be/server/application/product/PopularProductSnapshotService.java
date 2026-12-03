@@ -1,5 +1,6 @@
 package kr.hhplus.be.server.application.product;
 
+import kr.hhplus.be.server.domain.popular_product_snapshot.PopularDateRange;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;

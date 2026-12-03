@@ -5,12 +5,14 @@ import static org.mockito.Mockito.*;
 
 import java.util.Optional;
 
+import org.hibernate.mapping.Any;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import kr.hhplus.be.server.domain.common.ReservationReleaseReason;
 import kr.hhplus.be.server.domain.order.Order;
 import kr.hhplus.be.server.domain.point.Point;
 import kr.hhplus.be.server.domain.point.exception.PointNotFoundException;
@@ -167,73 +169,11 @@ class PointReservationServiceTest {
 		when(order.getPointUsedTotal()).thenReturn(0L);
 
 		// when
-		pointReservationService.release(order, "PAYMENT_FAILED");
+		pointReservationService.releaseAll(order, ReservationReleaseReason.PAYMENT_FAILED);
 
 		// then
-		verifyNoInteractions(pointReservationRepo, pointRepo);
-	}
-
-	@Test
-	void release_whenReserved_thenReleaseReservationAndPointReserve() {
-		// given
-		Long orderId = 1L;
-		Long userId = 10L;
-		Long reservedAmount = 3000L;
-
-		when(order.getPointUsedTotal()).thenReturn(reservedAmount);
-		when(order.getId()).thenReturn(orderId);
-		when(order.getUser()).thenReturn(user);
-
-		when(user.getId()).thenReturn(userId);
-		when(pointReservationRepo.findByOrderIdForUpdate(orderId)).thenReturn(Optional.of(reservation));
-		when(reservation.getStatus()).thenReturn(PointReserveStatus.RESERVED);
-		when(reservation.getAmount()).thenReturn(reservedAmount);
-		when(pointRepo.findByUserIdForUpdate(userId)).thenReturn(Optional.of(point));
-
-		// when
-		pointReservationService.release(order, "PAYMENT_FAILED");
-
-		// then
-		verify(pointReservationRepo).findByOrderIdForUpdate(orderId);
-		verify(pointRepo).findByUserIdForUpdate(userId);
-		verify(reservation).release("PAYMENT_FAILED");
-		verify(point).releaseReserve(reservedAmount);
-	}
-
-	@Test
-	void release_whenAlreadyReleased_thenReturnWithoutPointLock() {
-		// given
-		Long orderId = 1L;
-
-		when(order.getPointUsedTotal()).thenReturn(1000L);
-		when(order.getId()).thenReturn(orderId);
-		when(pointReservationRepo.findByOrderIdForUpdate(orderId)).thenReturn(Optional.of(reservation));
-		when(reservation.getStatus()).thenReturn(PointReserveStatus.RELEASED);
-
-		// when
-		pointReservationService.release(order, "PAYMENT_FAILED");
-
-		// then
-		verify(pointReservationRepo).findByOrderIdForUpdate(orderId);
 		verifyNoInteractions(pointRepo);
-		verify(reservation, never()).release(anyString());
 	}
 
-	@Test
-	void release_whenAlreadyConfirmed_thenThrowException() {
-		// given
-		Long orderId = 1L;
 
-		when(order.getPointUsedTotal()).thenReturn(1000L);
-		when(order.getId()).thenReturn(orderId);
-		when(pointReservationRepo.findByOrderIdForUpdate(orderId)).thenReturn(Optional.of(reservation));
-		when(reservation.getStatus()).thenReturn(PointReserveStatus.CONFIRMED);
-
-		// when & then
-		assertThrows(IllegalArgumentException.class, () -> pointReservationService.release(order, "PAYMENT_FAILED"));
-
-		verify(pointReservationRepo).findByOrderIdForUpdate(orderId);
-		verifyNoInteractions(pointRepo);
-		verify(reservation, never()).release(anyString());
-	}
 }

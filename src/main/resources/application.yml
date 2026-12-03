@@ -7,7 +7,7 @@ spring:
     hibernate:
       format_sql: false
       highlight_sql: false
-      ddl-auto: update
+      ddl-auto: create
     properties:
       hibernate:
         format_sql: true
@@ -24,33 +24,42 @@ spring:
     redisson:
       mode: file
       file: classpath:redisson.yml
-
-app:
+  # proxySQL 없이 간단 테스트용 -> @Profile도 다 수정해줌. @Profile("!prod & !local")
   datasource:
-    primary:
-      url: jdbc:mysql://localhost:6401/ecdb
-      username: appuser
-      password: app1234
-      driver-class-name: com.mysql.cj.jdbc.Driver
-      hikari:
-        pool-name: primary-pool
-        maximum-pool-size: 20
-        minimum-idle: 10
-        connection-timeout: 1000
-        validation-timeout: 1000
-        max-lifetime: 1800000
-    replica:
-      url: jdbc:mysql://localhost:6402/ecdb
-      username: appuser
-      password: app1234
-      driver-class-name: com.mysql.cj.jdbc.Driver
-      hikari:
-        pool-name: replica-pool
-        maximum-pool-size: 10
-        minimum-idle: 5
-        connection-timeout: 1000
-        validation-timeout: 1000
-        max-lifetime: 1800000
+    url: jdbc:mysql://localhost:3306/ecdb
+    username: appuser
+    password: app1234
+    driver-class-name: com.mysql.cj.jdbc.Driver
+app:
+  # 관리자용 API의 X-Internal-Token. 비어 있으면 해당 API는 모든 요청을 거절한다.
+  internal:
+    token: ${INTERNAL_API_TOKEN:}
+#  datasource:
+#    primary:
+#      #url: jdbc:mysql://localhost:6401/ecdb
+#      url: jdbc:mysql://localhost:3306/ecdb
+#      username: appuser
+#      password: app1234
+#      driver-class-name: com.mysql.cj.jdbc.Driver
+#      hikari:
+#        pool-name: primary-pool
+#        maximum-pool-size: 20
+#        minimum-idle: 10
+#        connection-timeout: 1000
+#        validation-timeout: 1000
+#        max-lifetime: 1800000
+#    replica:
+#      url: jdbc:mysql://localhost:6402/ecdb
+#      username: appuser
+#      password: app1234
+#      driver-class-name: com.mysql.cj.jdbc.Driver
+#      hikari:
+#        pool-name: replica-pool
+#        maximum-pool-size: 10
+#        minimum-idle: 5
+#        connection-timeout: 1000
+#        validation-timeout: 1000
+#        max-lifetime: 1800000
   redisson:
     enabled: true
 logging:
@@ -90,3 +99,9 @@ management:
       probes:
         enabled: true
 
+payment:
+  toss:
+    base-url: https://api.tosspayments.com
+    secret-key: ${TOSS_SECRET_KEY}
+  reconcile:
+    enabled: true

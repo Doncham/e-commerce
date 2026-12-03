@@ -43,3 +43,17 @@ summary.json
 ecdb.sql
 
 summary-cache.json
+
+scripts/popular-load-test/cleanup.sql
+
+scripts/popular-load-test/generate.sql
+
+scripts/popular-load-test/load.sh
+
+init.sql
+
+thread-dump.txt
+
+thread-dump1.txt
+
+ThreadDumpAnalyzer.class

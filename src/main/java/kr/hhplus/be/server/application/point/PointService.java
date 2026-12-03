@@ -7,7 +7,7 @@ import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import kr.hhplus.be.server.api.payment.response.PaymentGatewayResponse;
+import kr.hhplus.be.server.application.payment.pg.PaymentGatewayResponse;
 import kr.hhplus.be.server.api.point.request.PointChargeRequest;
 import kr.hhplus.be.server.api.point.response.PointChargeResponse;
 import kr.hhplus.be.server.domain.orderproduct.OrderProduct;
@@ -69,7 +69,7 @@ public class PointService {
 
 		PointCharge pc = pointChargeRepository.findById(pointChargeId)
 			.orElseThrow(
-				() -> new PointChargeNotFoundException(ErrorCode.NOT_FOUND_POINT_CHARGE, userId, idempotencyKey));
+				() -> new PointChargeNotFoundException(ErrorCode.POINT_CHARGE_NOT_FOUND, userId, idempotencyKey));
 
 		// 이미 처리된 PointCharge 라면 멱등 처리
 		if(pc.isSuccess() || pc.isFailed()) {

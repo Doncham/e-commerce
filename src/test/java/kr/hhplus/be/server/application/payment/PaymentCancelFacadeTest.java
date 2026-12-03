@@ -12,10 +12,10 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import kr.hhplus.be.server.application.payment.dto.PaymentCancelRequest;
 import kr.hhplus.be.server.application.payment.pg.PaymentGatewayRouter;
-import kr.hhplus.be.server.application.payment.pg.PaymentGatewayType;
+import kr.hhplus.be.server.domain.payment.PaymentGatewayType;
 import kr.hhplus.be.server.application.payment.pg.exception.PaymentGatewayTemporaryException;
 import kr.hhplus.be.server.application.paymentCancel.PaymentCancelStatusService;
-import kr.hhplus.be.server.domain.payment.PaymentGatewayPort;
+import kr.hhplus.be.server.application.payment.pg.PaymentGatewayPort;
 import kr.hhplus.be.server.domain.payment.dto.PaymentCancelJob;
 import kr.hhplus.be.server.domain.paymentcancel.exception.PaymentCancelTemporaryException;
 
@@ -23,7 +23,7 @@ import kr.hhplus.be.server.domain.paymentcancel.exception.PaymentCancelTemporary
 class PaymentCancelFacadeTest {
 
 	@Mock
-	private PaymentService paymentService;
+	private PaymentConfirmCompleteService paymentConfirmCompleteService;
 
 	@Mock
 	private PaymentGatewayRouter paymentGatewayRouter;
@@ -43,7 +43,7 @@ class PaymentCancelFacadeTest {
 		PaymentCancelRequest request = mock(PaymentCancelRequest.class);
 		PaymentCancelJob job = mock(PaymentCancelJob.class);
 
-		when(paymentService.prepareOrGetCancelJob(request)).thenReturn(job);
+		when(paymentConfirmCompleteService.prepareOrGetCancelJob(request)).thenReturn(job);
 
 		when(job.isSucceeded()).thenReturn(false);
 		when(job.isProcessing()).thenReturn(false);
@@ -68,6 +68,6 @@ class PaymentCancelFacadeTest {
 
 		verify(paymentCancelStatusService).markProcessing(1L);
 		verify(paymentCancelStatusService).failRetryableBeforePg(1L, "pg timeout");
-		verify(paymentService, never()).completeCancelPayment(anyLong());
+		verify(paymentConfirmCompleteService, never()).completeCancelPayment(anyLong());
 	}
 }

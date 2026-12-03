@@ -9,7 +9,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
-import kr.hhplus.be.server.application.product.PopularDateRange;
+import kr.hhplus.be.server.domain.popular_product_snapshot.PopularDateRange;
 import kr.hhplus.be.server.domain.popular_product_snapshot.PopularProductSnapshot;
 @Repository
 public interface PopularProductSnapshotRepository extends JpaRepository<PopularProductSnapshot, Long> {

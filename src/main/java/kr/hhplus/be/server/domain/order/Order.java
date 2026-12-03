@@ -20,9 +20,10 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
-import kr.hhplus.be.server.entity.BaseTimeEntity;
+import jakarta.validation.constraints.NotBlank;
 import kr.hhplus.be.server.domain.orderproduct.OrderProduct;
 import kr.hhplus.be.server.domain.user.User;
+import kr.hhplus.be.server.entity.BaseTimeEntity;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -33,8 +34,11 @@ import lombok.NoArgsConstructor;
 @Table(
 	name = "orders",
 	uniqueConstraints = @UniqueConstraint(
-		name = "ux_userid_and_idempotencyKey",
-		columnNames = {"user_id", "idempotency_key"}
+		name = "ux_userid_and_ordersessionid",
+		columnNames = {
+			"user_id",
+			"order_session_id"
+		}
 	),
 	indexes = {
 		@Index(name = "ix_orders_created_at", columnList = "created_at")
@@ -62,64 +66,55 @@ public class Order extends BaseTimeEntity {
 	@Column(nullable = false)
 	private Long couponDiscountTotal;
 	@Column(nullable = false)
-	private Long payAmount;
+	private Long paymentAmount;
 	private String memo;
 	// 이것도 차감해줘야지
 	@Column(nullable = false)
 	private Long pointUsedTotal;
-	@Column(name="idempotency_key", nullable = false)
-	private String idempotencyKey;
+	@Column(name="order_session_id", nullable = false)
+	//@NotEmpty // "" 막음 " "는 못 막음.
+	@NotBlank // " " 막음
+	private String orderSessionId;
 
 	@OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true)
-	private List<OrderProduct> orderProducts;
+	private List<OrderProduct> orderProducts = new ArrayList<>();
 
-	public static Order createDraft(User user, ShippingInfo shippingInfo, String idempotencyKey) {
-		return new Order(user, shippingInfo, idempotencyKey);
+	public static Order createDraft(User user, String orderSessionId) {
+		return new Order(user, orderSessionId);
 	}
-	private Order(User user, ShippingInfo shippingInfo, String idempotencyKey) {
+	private Order(User user, String orderSessionId) {
 		this.user = Objects.requireNonNull(user);
-		this.shippingAddress = Objects.requireNonNull(shippingInfo);
-		this.idempotencyKey = Objects.requireNonNull(idempotencyKey);
+		this.orderSessionId = Objects.requireNonNull(orderSessionId);
 		this.status = OrderStatus.DRAFT;
 		this.itemTotal = 0L;
 		this.couponDiscountTotal = 0L;
-		this.payAmount = 0L;
+		this.paymentAmount = 0L;
 		this.pointUsedTotal = 0L;
-		this.orderProducts = new ArrayList<>();
 	}
 
 
-	public void completeOrderDraft(
+	public void updateOrderDraft(
 		List<OrderProduct> items,
-		Long couponDiscountTotal,
 		String memo,
-		Long pointUsedTotal
+		ShippingInfo shippingInfo
 	) {
 		ensureDraftState();
 		// null, empty 체크
 		validateItems(items);
+		// update 전에 초기화
+		this.orderProducts.clear();
 		items.forEach(this::addOrderProduct);
 
 		// item 총 가격 계산
 		this.itemTotal = calculateItemTotal();
-		this.couponDiscountTotal = couponDiscountTotal == null ? 0L : couponDiscountTotal;
-		this.pointUsedTotal = pointUsedTotal == null ? 0L : pointUsedTotal;
-		long payable = this.itemTotal - this.couponDiscountTotal - this.pointUsedTotal;
-		if (payable < 0) {
-			throw new IllegalStateException("payAmount cannot be negative");
-		}
-		this.payAmount = payable;
-
-		// 포인트 할당 검증
-		long allocatedPointTotal = calculateAllocatedPointTotal();
-		if (allocatedPointTotal != this.pointUsedTotal) {
-			throw new IllegalStateException("allocated pointUsedTotal sum mismatch");
-		}
-
+		this.couponDiscountTotal = 0L;
+		this.pointUsedTotal = 0L;
+		this.paymentAmount = itemTotal;
 		this.memo = memo;
-		this.status = OrderStatus.CREATED;
+		this.shippingAddress = Objects.requireNonNull(shippingInfo, "shippingInfo is required");
 
 	}
+
 	private void ensureDraftState() {
 		if(this.status != OrderStatus.DRAFT){
 			throw new IllegalStateException("Only draft order can be completed");
@@ -138,17 +133,25 @@ public class Order extends BaseTimeEntity {
 	}
 
 	// 양방향 연관관계 메서드
-	public void addOrderProduct(OrderProduct orderProduct) {
+	private void addOrderProduct(OrderProduct orderProduct) {
 		orderProducts.add(orderProduct);
 		orderProduct.initOrder(this);
 	}
 
 	public void paid() {
+		if (status != OrderStatus.PAYMENT_PENDING) {
+			throw new IllegalStateException(
+				"PAYMENT_PENDING 상태 주문만 결제 완료할 수 있습니다."
+			);
+		}
+
 		this.status = OrderStatus.PAID;
 	}
-	public void failed() {
-		this.status = OrderStatus.FAILED;
-	}
+	// 미사용: 결제 실패 시 주문은 FAILED가 아니라 reopenDraft()로 DRAFT로 되돌린다.
+	// public void failed() {
+	// 	// 이거는 상태 검증 어떻게 해야할지 고민
+	// 	this.status = OrderStatus.FAILED;
+	// }
 	public boolean isPaid() {
 		return this.status == OrderStatus.PAID;
 	}
@@ -173,31 +176,65 @@ public class Order extends BaseTimeEntity {
 		}
 	}
 
-	public void paymentPending() {
-		if (this.status != OrderStatus.CREATED) {
-			throw new IllegalStateException("CREATED 상태 주문만 결제 시작 가능");
+	public void applyPaymentPreparation(
+		long couponDiscountTotal,
+		long pointUsedTotal,
+		long paymentAmount
+	) {
+		ensurePaymentPreparationAllowed();
+
+		if (couponDiscountTotal < 0
+			|| pointUsedTotal < 0
+			|| paymentAmount < 0) {
+
+			throw new IllegalArgumentException(
+				"Payment amounts cannot be negative."
+			);
 		}
-		this.status = OrderStatus.PAYMENT_PENDING;
+
+		// 검증 코드 넣어야할듯? paymentAmount를 그대로 넣는건 좀 위험하잖아.
+		this.couponDiscountTotal =
+			couponDiscountTotal;
+
+		this.pointUsedTotal =
+			pointUsedTotal;
+
+		this.paymentAmount =
+			paymentAmount;
+
+		this.status =
+			OrderStatus.PAYMENT_PENDING;
 	}
 
-	public void paymentComplete() {
-		if (this.status != OrderStatus.PAYMENT_PENDING) {
-			throw new IllegalStateException("PAYMENT_PENDING 상태 주문만 PG 요청 가능");
+	private void ensurePaymentPreparationAllowed() {
+		// 포인트 변경만 하는 경우 PAYMENT_PENDING 상태니까 허용
+		if (status != OrderStatus.DRAFT
+			&& status != OrderStatus.PAYMENT_PENDING) {
+
+			throw new IllegalStateException(
+				"결제 재준비를 할 수 없는 주문 상태입니다. status=" + status
+			);
 		}
-		this.status = OrderStatus.PAYMENT_COMPLETE;
 	}
 
 	public boolean isPaymentPending() {
 		return this.status == OrderStatus.PAYMENT_PENDING;
 	}
 
-	public boolean isPaymentComplete() {
-		return this.status == OrderStatus.PAYMENT_COMPLETE;
-	}
 
 	public boolean canStartPayment() {
-		return this.status == OrderStatus.CREATED;
+		return this.status == OrderStatus.DRAFT;
 	}
 
+	public boolean isDraft() {
+		return this.status.equals(OrderStatus.DRAFT);
+	}
 
+	public void reopenDraft() {
+		// 이거 그냥 바꾸면 되나? FAILED나 SUCCESS 같은 상태면 안됨
+		// PAYMENT_PENDING 이면서 payment의 상태도 READY인 경우만 허용
+		if(this.status.equals(OrderStatus.PAYMENT_PENDING)){
+			this.status = OrderStatus.DRAFT;
+		}
+	}
 }

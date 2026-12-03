@@ -2,22 +2,13 @@ package kr.hhplus.be.server.application.firstcomeCoupon.worker;
 
 import java.time.Clock;
 import java.util.List;
-import java.util.Objects;
-import java.util.Set;
-import java.util.concurrent.TimeUnit;
-import java.util.stream.Collectors;
 
-import org.redisson.api.RLock;
-import org.redisson.api.RedissonClient;
-import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.data.redis.core.ZSetOperations;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-import kr.hhplus.be.server.application.firstcomeCoupon.CouponRedisKeys;
-import kr.hhplus.be.server.domain.usercoupon.UserCoupon;
-import kr.hhplus.be.server.infrastructure.persistence.userCoupon.UserCouponRepository;
+import kr.hhplus.be.server.application.firstcomeCoupon.CouponIssueProcessor;
+import kr.hhplus.be.server.infrastructure.persistence.redis.ActiveCouponRegistry;
+import kr.hhplus.be.server.infrastructure.persistence.redis.CouponRequestRedisStore;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -25,110 +16,57 @@ import lombok.extern.slf4j.Slf4j;
 @Component
 @RequiredArgsConstructor
 public class FirstComeCouponWorker {
-	private final UserCouponRepository userCouponRepository;
-	private final StringRedisTemplate redis;
-	private final Clock clock;
-	private final RedissonClient redisson;
+	private static final int CLAIM_SIZE = 100;
+	// 쿠폰 이벤트 종료 직전에 접수된 요청이 선점 대기(60초)와 임대(10초)를 거친 이후에도 복구될 시간을 넉넉히 둔다.
+	private static final long CLEANUP_GRACE_MILLIS = 600_000L;
 
-	private static final Integer POP_SIZE = 10;
-	private static final Integer MOVE_SIZE = 100;
+	private final ActiveCouponRegistry activeCouponRegistry;
+	private final CouponRequestRedisStore store;
+	private final CouponIssueProcessor couponIssueProcessor;
+	private final Clock clock;
 
 	@Scheduled(fixedDelay = 1000)
-	public void issueCoupon() {
+	public void recover() {
 		// event 진행 중인 couponId들을 가져오기
-		Set<String> couponIdSet = redis.opsForSet().members(CouponRedisKeys.eventCouponKey());
+		for (long couponId : activeCouponRegistry.getActiveCouponIds()) {
+			List<String> claimedUsers = store.claim(couponId, CLAIM_SIZE);
 
-		if(couponIdSet == null || couponIdSet.isEmpty()) return;
-
-		for (String couponId : couponIdSet) {
-			List<String> userIds =  popUsers(Integer.parseInt(couponId));
-
-			// 락 잡고 옮기기
-			if(userIds.isEmpty()) {
-				RLock lock = redisson.getLock(CouponRedisKeys.lockKey(Integer.parseInt(couponId)));
-				boolean locked = false;
+			for (String userIdValue : claimedUsers) {
+				// 예상치 못한 예외가 다른 유저의 쿠폰 발급을 막지 않도록 try-catch 처리.
 				try {
-					// waitTime = 0, leaseTime = 30 -> 워커가 죽어도 30초 뒤에는 락을 해제함.
-					locked = lock.tryLock(0, 30, TimeUnit.SECONDS);
-					if (!locked) {
-						// 다른 이벤트 쿠폰 처리, continue를 하더라도 finally는 실행되는건가?
-						continue;
-					}
-					// zset:req -> zset:pop으로 100개 복사하기
-					copyRequests(Integer.parseInt(couponId));
-					// 쿠폰 발급을 실행하지 않고 copy만 수행. 왜냐면 다른 이벤트 쿠폰도 빠르게 복사가 필요함.
-					continue;
-				} catch (InterruptedException e) {
-					Thread.currentThread().interrupt();
-					log.warn("Interrupted while acquiring lock. couponId={}", couponId, e);
-					return;
-				} finally {
-					if (locked && lock.isHeldByCurrentThread()) {
-						lock.unlock();
-					}
-				}
-			}
-
-			// 쿠폰 발급 처리하기
-			for(String userId : userIds) {
-				// 여기서 unique 예외 발생 시 전체 loop가 망가진다.
-				try{
-					userCouponRepository.save(
-						UserCoupon.createUserCoupon(
-							Long.parseLong(userId),
-							Long.parseLong(couponId)
-						)
-					);
-					redis.opsForZSet().add(CouponRedisKeys.reqKey(Integer.parseInt(couponId)), userId, 1);
-				} catch (DataIntegrityViolationException e) {
-					// 중복 예외가 만약에 터졌다면 score 변경을 안했을 때 계속 재시도 대상이 될 수 있다.
-					log.info("Already issued coupon. couponId={}, userId={}", couponId, userId);
-					redis.opsForZSet().add(CouponRedisKeys.reqKey(Integer.parseInt(couponId)), userId, 1);
+					long userId = Long.parseLong(userIdValue);
+					couponIssueProcessor.process(couponId, userId);
 				} catch (Exception e) {
-					log.warn("Failed to issue coupon. couponId={}, userId={}", couponId, userId, e);
+					log.error(
+						"Unexpected coupon processing failure. couponId={}, userId={}",
+						couponId,
+						userIdValue,
+						e
+					);
 				}
-
 			}
 		}
 
+		cleanupEndedEvents();
 	}
 
-	private void copyRequests(Integer couponId) {
-		Set<ZSetOperations.TypedTuple<String>> couponRequests = redis.opsForZSet().rangeByScoreWithScores(
-			CouponRedisKeys.reqKey(couponId),
-			2,
-			clock.instant().getEpochSecond() - 10,
-			0,
-			MOVE_SIZE
-		);
+	// 종료 후 유예가 지났고 미완료 요청이 없는 이벤트만 복구 대상에서 뺀다.
+	private void cleanupEndedEvents() {
+		long threshold = clock.millis() - CLEANUP_GRACE_MILLIS;
 
-		if (couponRequests == null || couponRequests.isEmpty()) {
-			return;
+		for (long couponId : activeCouponRegistry.findEndedBefore(threshold)) {
+			try {
+				if (store.countPending(couponId) > 0) {
+					continue;
+				}
+
+				// 순서 중요: 만료를 먼저 건다. 중간에 실패해도 목록에 남아 다음 주기에 다시 시도된다.
+				store.expireAfterEnd(couponId);
+				activeCouponRegistry.remove(couponId);
+				log.info("Ended coupon event cleaned up. couponId={}", couponId);
+			} catch (Exception e) {
+				log.error("Failed to clean up ended coupon event. couponId={}", couponId, e);
+			}
 		}
-		// 방어 코드
-		Set<ZSetOperations.TypedTuple<String>> popTuples = couponRequests.stream()
-			.filter(tuple -> tuple.getValue() != null && tuple.getScore() != null)
-			.collect(Collectors.toSet());
-
-		if(popTuples.isEmpty()) return;
-
-		redis.opsForZSet().add(CouponRedisKeys.popKey(couponId), popTuples);
 	}
-
-	private List<String> popUsers(Integer couponId) {
-		// score >= 2 && score < 현재 초 - 10에 해당하는 요청 가져오기
-		Set<ZSetOperations.TypedTuple<String>> tuples =
-			redis.opsForZSet().popMin(CouponRedisKeys.popKey(couponId), POP_SIZE);
-		if (tuples == null || tuples.isEmpty()) {
-			return List.of();
-		}
-
-		return tuples.stream()
-			.map(ZSetOperations.TypedTuple::getValue)
-			// null 체크를 꼭 해줘야 하나?
-			.filter(Objects::nonNull)
-			.toList();
-	}
-
-
 }

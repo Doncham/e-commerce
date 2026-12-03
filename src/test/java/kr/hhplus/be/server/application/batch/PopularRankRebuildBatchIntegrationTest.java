@@ -75,11 +75,12 @@ class PopularRankRebuildServiceIntegrationTest {
 		return o;
 	}
 
-	private Order makeFailedOrderAt(User user, ShippingInfo shippingInfo) {
-		Order o = TestFixture.draftOrder(user,shippingInfo);
-		ReflectionTestUtils.setField(o, "status", OrderStatus.FAILED);
-		return o;
-	}
+	// OrderStatus.FAILED를 주석 처리해서 함께 주석 처리함
+	// private Order makeFailedOrderAt(User user, ShippingInfo shippingInfo) {
+	// 	Order o = TestFixture.draftOrder(user,shippingInfo);
+	// 	ReflectionTestUtils.setField(o, "status", OrderStatus.FAILED);
+	// 	return o;
+	// }
 
 	private void saveOrderProduct(Order order, Product product) {
 		// 네 도메인의 OrderProduct 생성 시그니처에 맞춰 수정 필요

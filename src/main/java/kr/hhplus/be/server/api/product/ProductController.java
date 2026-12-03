@@ -7,7 +7,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import kr.hhplus.be.server.api.product.response.PopularProductsResponse;
-import kr.hhplus.be.server.application.product.PopularDateRange;
+import kr.hhplus.be.server.domain.popular_product_snapshot.PopularDateRange;
 import kr.hhplus.be.server.application.product.ProductService;
 import lombok.RequiredArgsConstructor;
 

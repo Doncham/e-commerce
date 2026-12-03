@@ -1,6 +1,6 @@
 package kr.hhplus.be.server.domain.payment.dto;
 
-import kr.hhplus.be.server.application.payment.pg.PaymentGatewayType;
+import kr.hhplus.be.server.domain.payment.PaymentGatewayType;
 import kr.hhplus.be.server.domain.paymentcancel.PaymentCancel;
 import kr.hhplus.be.server.domain.paymentcancel.PaymentCancelStatus;
 import lombok.Getter;

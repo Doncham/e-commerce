@@ -3,34 +3,22 @@ package kr.hhplus.be.server.application.firstcomeCoupon;
 import static org.assertj.core.api.AssertionsForClassTypes.*;
 import static org.mockito.BDDMockito.*;
 
-import java.time.Clock;
-import java.time.Instant;
-import java.time.ZoneId;
-import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.data.redis.core.script.RedisScript;
-
+import kr.hhplus.be.server.application.firstcomeCoupon.metric.CouponApplyMetricResult;
 import kr.hhplus.be.server.application.firstcomeCoupon.metric.CouponApplyMetrics;
+import kr.hhplus.be.server.infrastructure.persistence.redis.CouponApplyResult;
+import kr.hhplus.be.server.infrastructure.persistence.redis.CouponRequestRedisStore;
 
 @ExtendWith(MockitoExtension.class)
 class FirstComeCouponServiceTest {
 
-	private static final long ACCEPTED = 1L;
-	private static final long DUPLICATE = 2L;
-	private static final long SOLD_OUT = 3L;
-	private static final long QUANTITY_NOT_INITIALIZED = 4L;
-
 	@Mock
-	private StringRedisTemplate redis;
-
-	@Mock
-	private RedisScript<Long> couponApplyScript;
+	private CouponRequestRedisStore store;
 
 	@Mock
 	private CouponIssueAsyncService couponIssueAsyncService;
@@ -39,17 +27,10 @@ class FirstComeCouponServiceTest {
 
 	private FirstComeCouponService service;
 
-	private final Clock fixedClock = Clock.fixed(
-		Instant.parse("2026-05-30T00:00:00Z"),
-		ZoneId.of("Asia/Seoul")
-	);
-
 	@BeforeEach
 	void setUp() {
 		service = new FirstComeCouponService(
-			redis,
-			couponApplyScript,
-			fixedClock,
+			store,
 			couponIssueAsyncService,
 			couponApplyMetrics
 		);
@@ -61,7 +42,7 @@ class FirstComeCouponServiceTest {
 		long userId = 20L;
 		long couponId = 10L;
 
-		givenRedisScriptResult(ACCEPTED);
+		givenRedisScriptResult(CouponApplyResult.ACCEPTED);
 
 		// when
 		CouponApplyResponse response = service.apply(userId, couponId);
@@ -71,14 +52,11 @@ class FirstComeCouponServiceTest {
 		// DTO 구조에 맞게 getStatus(), status() 등으로 수정
 		assertThat(response.getStatus()).isEqualTo(CouponApplyResponse.CouponApplyStatus.ACCEPTED);
 
-		verify(redis).execute(
-			eq(couponApplyScript),
-			eq(List.of("coupon:10:req", "coupon:10:quantity")),
-			eq("20"),
-			eq(String.valueOf(fixedClock.instant().getEpochSecond()))
-		);
+		verify(store).apply(couponId, userId);
 
 		verify(couponIssueAsyncService).issueAsync(userId, couponId);
+		verify(couponApplyMetrics).increment(CouponApplyMetricResult.ACCEPTED);
+		verifyNoMoreInteractions(couponApplyMetrics);
 	}
 
 	@Test
@@ -87,7 +65,7 @@ class FirstComeCouponServiceTest {
 		long userId = 20L;
 		long couponId = 10L;
 
-		givenRedisScriptResult(DUPLICATE);
+		givenRedisScriptResult(CouponApplyResult.DUPLICATE);
 
 		// when
 		CouponApplyResponse response = service.apply(userId, couponId);
@@ -97,6 +75,8 @@ class FirstComeCouponServiceTest {
 		assertThat(response.getStatus()).isEqualTo(CouponApplyResponse.CouponApplyStatus.DUPLICATE);
 
 		verify(couponIssueAsyncService, never()).issueAsync(userId, couponId);
+		verify(couponApplyMetrics).increment(CouponApplyMetricResult.DUPLICATE);
+		verifyNoMoreInteractions(couponApplyMetrics);
 	}
 
 	@Test
@@ -105,7 +85,7 @@ class FirstComeCouponServiceTest {
 		long userId = 20L;
 		long couponId = 10L;
 
-		givenRedisScriptResult(SOLD_OUT);
+		givenRedisScriptResult(CouponApplyResult.SOLD_OUT);
 
 		// when
 		CouponApplyResponse response = service.apply(userId, couponId);
@@ -115,6 +95,28 @@ class FirstComeCouponServiceTest {
 		assertThat(response.getStatus()).isEqualTo(CouponApplyResponse.CouponApplyStatus.SOLD_OUT);
 
 		verify(couponIssueAsyncService, never()).issueAsync(userId, couponId);
+		verify(couponApplyMetrics).increment(CouponApplyMetricResult.SOLD_OUT);
+		verifyNoMoreInteractions(couponApplyMetrics);
+	}
+
+	@Test
+	void 이벤트가_종료됐으면_ENDED를_반환하고_비동기_발급을_호출하지_않는다() {
+		// given
+		long userId = 20L;
+		long couponId = 10L;
+
+		givenRedisScriptResult(CouponApplyResult.ENDED);
+
+		// when
+		CouponApplyResponse response = service.apply(userId, couponId);
+
+		// then
+		assertThat(response.isSuccess()).isFalse();
+		assertThat(response.getStatus()).isEqualTo(CouponApplyResponse.CouponApplyStatus.ENDED);
+
+		verify(couponIssueAsyncService, never()).issueAsync(userId, couponId);
+		verify(couponApplyMetrics).increment(CouponApplyMetricResult.ENDED);
+		verifyNoMoreInteractions(couponApplyMetrics);
 	}
 
 	@Test
@@ -123,7 +125,7 @@ class FirstComeCouponServiceTest {
 		long userId = 20L;
 		long couponId = 10L;
 
-		givenRedisScriptResult(QUANTITY_NOT_INITIALIZED);
+		givenRedisScriptResult(CouponApplyResult.QUANTITY_NOT_INITIALIZED);
 
 		// when & then
 		assertThatThrownBy(() -> service.apply(userId, couponId))
@@ -131,6 +133,8 @@ class FirstComeCouponServiceTest {
 			.hasMessageContaining("Coupon quantity is not initialized");
 
 		verify(couponIssueAsyncService, never()).issueAsync(userId, couponId);
+		verify(couponApplyMetrics).increment(CouponApplyMetricResult.QUANTITY_NOT_INITIALIZED);
+		verifyNoMoreInteractions(couponApplyMetrics);
 	}
 
 	@Test
@@ -139,7 +143,7 @@ class FirstComeCouponServiceTest {
 		long userId = 20L;
 		long couponId = 10L;
 
-		givenRedisScriptResult(null);
+		givenRedisScriptResult(CouponApplyResult.NULL_RESULT);
 
 		// when & then
 		assertThatThrownBy(() -> service.apply(userId, couponId))
@@ -147,6 +151,8 @@ class FirstComeCouponServiceTest {
 			.hasMessageContaining("Redis script returned null");
 
 		verify(couponIssueAsyncService, never()).issueAsync(userId, couponId);
+		verify(couponApplyMetrics).increment(CouponApplyMetricResult.NULL_RESULT);
+		verifyNoMoreInteractions(couponApplyMetrics);
 	}
 
 	@Test
@@ -155,7 +161,7 @@ class FirstComeCouponServiceTest {
 		long userId = 20L;
 		long couponId = 10L;
 
-		givenRedisScriptResult(999L);
+		givenRedisScriptResult(CouponApplyResult.UNKNOWN);
 
 		// when & then
 		assertThatThrownBy(() -> service.apply(userId, couponId))
@@ -163,6 +169,8 @@ class FirstComeCouponServiceTest {
 			.hasMessageContaining("Unknown script result");
 
 		verify(couponIssueAsyncService, never()).issueAsync(userId, couponId);
+		verify(couponApplyMetrics).increment(CouponApplyMetricResult.UNKNOWN_RESULT);
+		verifyNoMoreInteractions(couponApplyMetrics);
 	}
 
 	@Test
@@ -172,7 +180,7 @@ class FirstComeCouponServiceTest {
 			.isInstanceOf(IllegalArgumentException.class)
 			.hasMessageContaining("couponId/userId must be > 0");
 
-		verifyNoInteractions(redis);
+		verifyNoInteractions(store);
 		verifyNoInteractions(couponIssueAsyncService);
 	}
 
@@ -183,18 +191,28 @@ class FirstComeCouponServiceTest {
 			.isInstanceOf(IllegalArgumentException.class)
 			.hasMessageContaining("couponId/userId must be > 0");
 
-		verifyNoInteractions(redis);
+		verifyNoInteractions(store);
 		verifyNoInteractions(couponIssueAsyncService);
 	}
 
-	private void givenRedisScriptResult(Long result) {
+	@Test
+	void Redis_호출이_실패하면_REDIS_ERROR를_기록하고_예외를_그대로_던진다() {
+		// given
+		RuntimeException failure = new RuntimeException("redis down");
+		doThrow(failure).when(store).apply(10L, 20L);
+
+		// when & then
+		assertThatThrownBy(() -> service.apply(20L, 10L))
+			.isSameAs(failure);
+
+		verify(couponApplyMetrics).increment(CouponApplyMetricResult.REDIS_ERROR);
+		verifyNoMoreInteractions(couponApplyMetrics);
+		verifyNoInteractions(couponIssueAsyncService);
+	}
+
+	private void givenRedisScriptResult(CouponApplyResult result) {
 		doReturn(result)
-			.when(redis)
-			.execute(
-				eq(couponApplyScript),
-				anyList(),
-				org.mockito.ArgumentMatchers.<Object>any(),
-				org.mockito.ArgumentMatchers.<Object>any()
-			);
+			.when(store)
+			.apply(anyLong(), anyLong());
 	}
 }

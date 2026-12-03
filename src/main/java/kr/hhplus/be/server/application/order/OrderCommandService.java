@@ -1,219 +1,148 @@
 package kr.hhplus.be.server.application.order;
 
 import java.util.List;
-import java.util.Map;
-import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import kr.hhplus.be.server.domain.address.Address;
-import kr.hhplus.be.server.domain.cartItem.CartItem;
-import kr.hhplus.be.server.domain.inventoryReserve.InventoryReservation;
-import kr.hhplus.be.server.domain.order.Order;
-import kr.hhplus.be.server.domain.point.Point;
-import kr.hhplus.be.server.domain.point.PointAllocator;
-import kr.hhplus.be.server.domain.point.exception.PointNotEnoughException;
-import kr.hhplus.be.server.domain.point.exception.PointNotFoundException;
-import kr.hhplus.be.server.domain.point.exception.PointUseNegativeException;
-import kr.hhplus.be.server.domain.pointReservation.PointReservation;
-import kr.hhplus.be.server.exception.ErrorCode;
-import kr.hhplus.be.server.domain.inventory.Inventory;
-import kr.hhplus.be.server.domain.inventory.exception.InSufficientStockException;
-import kr.hhplus.be.server.domain.inventory.exception.NotFoundInventoryException;
-import kr.hhplus.be.server.domain.order.ShippingInfo;
 import kr.hhplus.be.server.api.order.request.OrderDraftCreateRequest;
-import kr.hhplus.be.server.api.order.response.OrderCreateResponse;
+import kr.hhplus.be.server.api.order.response.OrderDraftResponse;
+import kr.hhplus.be.server.domain.address.Address;
+import kr.hhplus.be.server.domain.order.Order;
+import kr.hhplus.be.server.domain.order.ShippingInfo;
 import kr.hhplus.be.server.domain.orderproduct.OrderProduct;
 import kr.hhplus.be.server.domain.user.User;
+import kr.hhplus.be.server.exception.BusinessException;
+import kr.hhplus.be.server.exception.ErrorCode;
 import kr.hhplus.be.server.infrastructure.persistence.address.AddressRepository;
-import kr.hhplus.be.server.infrastructure.persistence.cartItem.CartItemRepository;
-import kr.hhplus.be.server.infrastructure.persistence.inventory.InventoryRepository;
-import kr.hhplus.be.server.infrastructure.persistence.inventoryReserve.InventoryReserveRepository;
 import kr.hhplus.be.server.infrastructure.persistence.order.OrderRepository;
-import kr.hhplus.be.server.infrastructure.persistence.point.PointRepository;
-import kr.hhplus.be.server.infrastructure.persistence.pointReservation.PointReservationRepository;
 import kr.hhplus.be.server.infrastructure.persistence.user.UserRepository;
 import lombok.RequiredArgsConstructor;
 
 @Service
 @RequiredArgsConstructor
-public class OrderCommandService implements OrderUseCase {
+public class OrderCommandService {
 	private final OrderRepository orderRepo;
 	private final AddressRepository addressRepo;
 	private final UserRepository userRepo;
-	private final PointRepository pointRepo;
-	private final CartItemRepository cartItemRepo;
-	private final InventoryRepository inventoryRepo;
 
-	private final InventoryReserveRepository inventoryReserveRepo;
-	private final PointReservationRepository pointReservationRepo;
+	private final OrderDraftItemResolver orderDraftItemResolver;
+	private final PaymentPreparationCleanupService paymentPreparationCleanupService;
 
 	@Transactional
-	@Override
-	public OrderCreateResponse createOrder(OrderDraftCreateRequest request) {
-		// JWT 대체 예정
+	public OrderDraftResponse createOrUpdateOrder(
+		OrderDraftCreateRequest request
+	) {
+		// 추후 request가 아니라 인증 객체에서 가져와야 함
 		Long userId = request.getUserId();
 
-		ShippingInfo shippingInfo = createShippingInfo(request.getAddressId());
+		// validateRequest(request); controller에서 받아올 때 검증 진행함.
+		// order 조회 or 생성
+		// 비관적락으로 조회하긴 하는데 이게 멱등적인건가?
+		// update 로직이라서 논리적으로 같은 요청이면 update 시 결과는 항상 같음
+		// 요청 A와 요청 B가 처음 조회 시 결과 없음을 조회하고 둘 다 createOrderDraft로 order 생성 -> 유니크 제약 걸림.
+		// Facade에서 잡아서 처리.
+		Order order = findOrCreateOrder(userId, request.getOrderSessionId());
 
-		Order orderDraft = createOrderDraft(userId, shippingInfo, request.getIdempotencyKey());
+		// draft -> 그냥 수정
+		// payment_pending -> 예약 해제 후 수정
+		prepareOrderForModification(order);
 
-		// 사용할 포인트 검증
-		Long pointUseAmount = normalizePointUseAmount(request.getPointUseAmount(), orderDraft.getId());
+		ShippingInfo shippingInfo = createShippingInfo(
+			userId,
+			request.getAddressId()
+		);
 
-		// <carItemId, (qty, couponId)>
-		Map<Long, OrderDraftCreateRequest.OrderDraftItemRequest> reqItemInfoMap = getReqInfoMapByCartItemId(
-			request);
+		// orderProduct 뽑아오면서 검증
+		List<OrderProduct> orderProducts =
+			orderDraftItemResolver.resolve(
+				userId,
+				request.getItems()
+			);
 
-		// cartItem 조회 + 유저 검증
-		List<CartItem> cartItems = getVerifiedCartItems(request, userId);
+		order.updateOrderDraft(
+			orderProducts,
+			request.getMemo(),
+			shippingInfo
+		);
 
-		// productId를 뽑기
-		List<Long> productsIds = extractSortedProductIds(cartItems);
-
-		// 재고 조회 -> <productId, Inventory> 맵 생성
-		//List<Inventory> inventories = inventoryPort.findByProductIdInForUpdateOrderByProductId(productsIds);
-		Map<Long, Inventory> inventoryMap = lockInventoriesByProductId(productsIds);
-
-		// 재고 검증 + 예약
-		reserveInventories(cartItems, inventoryMap, orderDraft, reqItemInfoMap);
-
-		// cartItem -> orderProduct 변환
-		List<OrderProduct> orderProducts = createOrderProducts(cartItems, reqItemInfoMap);
-
-		// point 조회, 잔액 검증 및 예약
-		// 락을 통해 동시성 관리: 포인트 충전, 포인트 사용, 만료 로직에서 임계영역인 point.balance를 보호함.
-		reservePoint(userId, pointUseAmount, orderDraft);
-
-		// 포인트 배분
-		PointAllocator.allocatePoints(orderProducts, pointUseAmount);
-
-		orderDraft.completeOrderDraft(orderProducts,0L, request.getMemo(), pointUseAmount);
-		return OrderCreateResponse.from(orderDraft);
+		orderRepo.save(order);
+		return OrderDraftResponse.from(order);
 	}
 
-	private List<CartItem> getVerifiedCartItems(OrderDraftCreateRequest request, Long userId) {
-		List<Long> cartItemIds = request.getItems().stream()
-			.map(OrderDraftCreateRequest.OrderDraftItemRequest::getCartItemId)
-			.toList();
-
-		List<CartItem> cartItems = cartItemRepo.findAllByIdInWithProductCartUser(cartItemIds);
-
-		if (cartItems.size() != cartItemIds.size()) {
-			throw new IllegalArgumentException("주문할 수 없는 장바구니 상품이 포함되어 있습니다.");
+	/**
+	 * DRAFT는 바로 수정한다.
+	 * PAYMENT_PENDING은 활성 Payment를 정리한 뒤 수정한다.
+	 * 완료되거나 취소된 주문은 수정할 수 없다.
+	 */
+	private void prepareOrderForModification(Order order) {
+		if (order.isDraft()) {
+			return;
 		}
 
-		for (CartItem cartItem : cartItems) {
-			// Cart 소유자 검증
-			// NPE 발생 가능하니까 == 으로 비교해주는게 좋을까?
-			if(!cartItem.getCart().getUser().getId().equals(userId)) {
-				throw new IllegalArgumentException("해당 유저의 장바구니에 담긴 상품이 아닙니다.");
-			}
-			// coupon 유효성 검증(아직 없음)
-		}
-		return cartItems;
-	}
-
-	private static Map<Long, OrderDraftCreateRequest.OrderDraftItemRequest> getReqInfoMapByCartItemId(
-		OrderDraftCreateRequest request) {
-		Map<Long, OrderDraftCreateRequest.OrderDraftItemRequest> reqItemInfoMap = request.getItems().stream()
-			.collect(Collectors.toMap(
-				OrderDraftCreateRequest.OrderDraftItemRequest::getCartItemId,
-				item -> item
-			));
-		return reqItemInfoMap;
-	}
-
-	// 포인트랑, 쿠폰 정보도 orderProduct에 넘겨줘야함.
-	private static List<OrderProduct> createOrderProducts(List<CartItem> cartItems, Map<Long, OrderDraftCreateRequest.OrderDraftItemRequest> reqItemMap) {
-
-		List<OrderProduct> orderProducts = cartItems.stream()
-			.flatMap(ci -> {
-				OrderDraftCreateRequest.OrderDraftItemRequest reqItem = reqItemMap.get(ci.getId());
-				return OrderProduct.createFromCartItem(ci, reqItem.getOrderQty(), reqItem.getUserCouponId()).stream();
-			})
-		.collect(Collectors.toList());
-		return orderProducts;
-	}
-
-	private void reserveInventories(List<CartItem> cartItems, Map<Long, Inventory> inventoryMap, Order orderDraft, Map<Long, OrderDraftCreateRequest.OrderDraftItemRequest> reqItemMap) {
-		for(CartItem ci : cartItems) {
-			// cartItem.getProduct().getId()로 inventory 조회 -> 수량 확인 -> 재고 부족 시 예외 처리
-			Long orderQty = reqItemMap.get(ci.getId()).getOrderQty();
-			if (orderQty <= 0) {
-				throw new IllegalArgumentException("주문 수량은 1 이상이어야 합니다. cartItemId=" + ci.getId());
-			}
-			if (orderQty > ci.getQty()) {
-				throw new IllegalArgumentException("주문 수량이 장바구니 수량을 초과했습니다. cartItemId=" + ci.getId());
-			}
-
-			Inventory inv = inventoryMap.get(ci.getProduct().getId());
-			if(inv == null){
-				throw new NotFoundInventoryException(ci.getProduct().getId().toString());
-			}
-			if(inv.availableStock() - orderQty < 0 ){
-				throw new InSufficientStockException(ErrorCode.NOT_SUFFICIENT_STOCK, ci.getProduct().getId().toString());
-			}
-			// 재고 차감 예약
-			InventoryReservation invReserve = InventoryReservation.reserve(orderDraft.getId(), inv.getId(), orderQty);
-			inventoryReserveRepo.save(invReserve);
-			inv.reserveStock(orderQty);
-		}
-	}
-
-	private Map<Long, Inventory> lockInventoriesByProductId(List<Long> productsIds) {
-		List<Inventory> inventories = inventoryRepo.findByProductIdInForUpdate(productsIds);
-		Map<Long, Inventory> inventoryMap = inventories.stream()
-			.collect(Collectors.toMap(inv -> inv.getProduct().getId(), inv -> inv));
-		return inventoryMap;
-	}
-
-	private static List<Long> extractSortedProductIds(List<CartItem> cartItems) {
-		List<Long> productsIds = cartItems.stream()
-			.map(cartItem -> cartItem.getProduct().getId())
-			.collect(Collectors.toList());
-		// 데드락 방지를 위해 정렬 후 락을 건다.
-		productsIds.sort(Long::compareTo);
-		return productsIds;
-	}
-
-	private void reservePoint(Long userId, Long pointUseAmount, Order orderDraft) {
-		if(pointUseAmount == 0) return;
-
-		Point point = pointRepo.findByUserIdForUpdate(userId)
-			.orElseThrow(() -> new PointNotFoundException(ErrorCode.NOT_FOUND_POINT, userId));
-		// 포인트 부족 예외
-		if(point.availablePoint() < pointUseAmount) {
-			throw new PointNotEnoughException(ErrorCode.NOT_ENOUGH_POINT, point.getId());
+		// 예약 싹 취소해줘야지
+		// 여기서 Payment 상태도 다시 바꿔줘야하나?
+		if (order.isPaymentPending()) {
+			paymentPreparationCleanupService.cleanupForOrderChange(order);
+			return;
 		}
 
-		point.reservePoint(pointUseAmount);
-		pointReservationRepo.save(
-			PointReservation.reserve(orderDraft.getId(), userId, pointUseAmount)
+		throw new BusinessException(
+			ErrorCode.ORDER_NOT_MODIFIABLE,
+			"Order cannot be modified. "
+				+ "orderId=" + order.getId()
+				+ ", status=" + order.getStatus()
 		);
 	}
 
-	private Order createOrderDraft(Long userId, ShippingInfo shippingInfo, String idempotencyKey) {
+	private Order findOrCreateOrder(
+		Long userId,
+		String orderSessionId
+	) {
+		return orderRepo
+			.findByUserIdAndOrderSessionIdForUpdate(
+				userId,
+				orderSessionId
+			)
+			.orElseGet(() ->
+				createOrderDraft(userId, orderSessionId)
+			);
+	}
+
+	private Order createOrderDraft(
+		Long userId,
+		String orderSessionId
+	) {
 		User user = userRepo.findById(userId)
-			.orElseThrow(() -> new IllegalArgumentException("Invalid user ID"));
-		Order draft = Order.createDraft(user, shippingInfo, idempotencyKey);
-		// 동시 요청 시 유니크 예외 터지면서 OrderFacade에서 조회를 통해 정상 응답과 같은 응답을 해줌.
-		Order orderDraft = orderRepo.saveAndFlush(draft);
-		return orderDraft;
+			.orElseThrow(() ->
+				BusinessException.of(
+					ErrorCode.USER_NOT_FOUND,
+					"User not found. userId=" + userId
+				)
+			);
+
+		return Order.createDraft(
+			user,
+			orderSessionId
+		);
 	}
 
-	private static Long normalizePointUseAmount(Long pointUseAmount, Long orderDraftId) {
-		if(pointUseAmount == null) pointUseAmount = 0L;
-		if(pointUseAmount < 0)
-			throw new PointUseNegativeException(ErrorCode.NEGATIVE_POINT_USE, orderDraftId);
-		return pointUseAmount;
-	}
 
-	private ShippingInfo createShippingInfo(Long addressId) {
-		Address address = addressRepo.findById(addressId)
-			.orElseThrow(() -> new IllegalArgumentException("Invalid address ID"));
-		ShippingInfo shippingInfo = new ShippingInfo(address);
-		return shippingInfo;
+	private ShippingInfo createShippingInfo(
+		Long userId,
+		Long addressId
+	) {
+		Address address = addressRepo
+			.findByIdAndUserId(addressId, userId)
+			.orElseThrow(() ->
+				new BusinessException(
+					ErrorCode.ADDRESS_NOT_FOUND,
+					"Address not found or not owned by user. "
+						+ "addressId=" + addressId
+						+ ", userId=" + userId
+				)
+			);
+
+		return new ShippingInfo(address);
 	}
 }

@@ -13,7 +13,7 @@ import kr.hhplus.be.server.application.payment.pg.PaymentGatewayRouter;
 import kr.hhplus.be.server.application.payment.pg.exception.PaymentGatewayRejectedException;
 import kr.hhplus.be.server.application.payment.pg.exception.PaymentGatewayTemporaryException;
 import kr.hhplus.be.server.application.paymentCancel.PaymentCancelStatusService;
-import kr.hhplus.be.server.domain.payment.PaymentGatewayPort;
+import kr.hhplus.be.server.application.payment.pg.PaymentGatewayPort;
 import kr.hhplus.be.server.domain.payment.PaymentGatewayStatus;
 import kr.hhplus.be.server.domain.payment.dto.PaymentCancelJob;
 import kr.hhplus.be.server.domain.paymentcancel.exception.PaymentCancelPermanentException;
@@ -25,25 +25,25 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class PaymentCancelFacade {
 
-	private final PaymentService paymentService;
+	private final PaymentConfirmCompleteService paymentConfirmCompleteService;
 	private final PaymentGatewayRouter paymentGatewayRouter;
 	private final PaymentCancelStatusService paymentCancelStatusService;
 	private static final String CANCEL_FINGERPRINT_CONSTRAINT = "payment_cancel.ux_cancelFingerPrint";
 
 	public PaymentCancelResponse cancelPayment(PaymentCancelRequest request) {
-		String fingerprint = paymentService.getFingerPrint(request);
+		String fingerprint = paymentConfirmCompleteService.getFingerPrint(request);
 		PaymentCancelJob job;
 		try {
-			job = paymentService.prepareOrGetCancelJob(request);
+			job = paymentConfirmCompleteService.prepareOrGetCancelJob(request);
 		} catch (DataIntegrityViolationException e) {
 			if (!isFingerprintDuplicate(e)) {
 				throw e;
 			}
-			job = paymentService.getPaymentCancel(request, fingerprint);
+			job = paymentConfirmCompleteService.getPaymentCancel(request, fingerprint);
 		}
 
 		if (job.isSucceeded()) {
-			return paymentService.buildSucceededCancelResponse(job.getPaymentCancelId());
+			return paymentConfirmCompleteService.buildSucceededCancelResponse(job.getPaymentCancelId());
 		}
 
 		if (job.isProcessing()) {
@@ -112,7 +112,7 @@ public class PaymentCancelFacade {
 
 	private PaymentCancelResponse completeInternalCancel(Long paymentCancelId) {
 		try {
-			return paymentService.completeCancelPayment(paymentCancelId);
+			return paymentConfirmCompleteService.completeCancelPayment(paymentCancelId);
 
 		} catch (PaymentCancelPermanentException e) {
 			paymentCancelStatusService.failPermanent(paymentCancelId, e.getMessage());

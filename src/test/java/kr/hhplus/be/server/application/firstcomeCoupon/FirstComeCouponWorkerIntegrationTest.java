@@ -3,18 +3,12 @@ package kr.hhplus.be.server.application.firstcomeCoupon;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-import java.time.Clock;
-import java.util.Set;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
+import java.util.List;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.redisson.api.RLock;
-import org.redisson.api.RedissonClient;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -24,16 +18,15 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import kr.hhplus.be.server.application.firstcomeCoupon.worker.FirstComeCouponWorker;
 import kr.hhplus.be.server.domain.usercoupon.UserCoupon;
+import kr.hhplus.be.server.infrastructure.persistence.redis.CouponRedisKeys;
 import kr.hhplus.be.server.infrastructure.persistence.userCoupon.UserCouponRepository;
 
-@SpringBootTest(
-	properties = {
-		// ✅ 테스트에서 스케줄러가 자동 실행되지 않게 차단
-		"spring.task.scheduling.enabled=false"
-	}
-)
+@SpringBootTest
 @ActiveProfiles("test")
 class FirstComeCouponWorkerIntegrationTest {
+
+	private static final int COUPON_ID = 1;
+	private static final long USER_ID = 100L;
 
 	@Autowired
 	private FirstComeCouponWorker worker;
@@ -41,18 +34,19 @@ class FirstComeCouponWorkerIntegrationTest {
 	@Autowired
 	private StringRedisTemplate redis;
 
-	@Autowired
-	private RedissonClient redisson;
-
-	@Autowired
-	private Clock clock;
-
 	@MockitoBean
 	private UserCouponRepository userCouponRepository;
 
 	@BeforeEach
 	void setUp() {
 		deleteTestKeys();
+
+		// 종료 시각이 먼 미래인 진행 중 이벤트
+		redis.opsForZSet().add(
+			CouponRedisKeys.eventCouponKey(),
+			String.valueOf(COUPON_ID),
+			4_000_000_000_000.0
+		);
 	}
 
 	@AfterEach
@@ -61,163 +55,110 @@ class FirstComeCouponWorkerIntegrationTest {
 	}
 
 	@Test
-	void pop이_비어있으면_req에서_pop으로_복사한다() {
+	@DisplayName("발급 성공 시 완료 처리하고 다음 실행에서는 재발급하지 않는다")
+	void given_pendingRequest_when_recoverTwice_then_issuesOnlyOnce() {
 		// given
-		long couponId = 1L;
-		long oldScore = clock.instant().getEpochSecond() - 20;
-
-		redis.opsForSet().add(CouponRedisKeys.eventCouponKey(), String.valueOf(couponId));
-		redis.opsForZSet().add(CouponRedisKeys.reqKey(couponId), "100", oldScore);
-		redis.opsForZSet().add(CouponRedisKeys.reqKey(couponId), "101", oldScore + 1);
+		addClaimableRequest(USER_ID);
 
 		// when
-		worker.issueCoupon();
+		worker.recover();
 
 		// then
-		Set<String> popUsers = redis.opsForZSet()
-			.range(CouponRedisKeys.popKey(couponId), 0, -1);
+		verify(userCouponRepository).saveAndFlush(any(UserCoupon.class));
+		assertThat(scoreOf(USER_ID)).isEqualTo(1.0);
 
-		assertThat(popUsers).containsExactlyInAnyOrder("100", "101");
+		// when
+		worker.recover();
 
-		verify(userCouponRepository, never()).save(any(UserCoupon.class));
+		// then: 완료된 요청은 다시 처리하지 않는다
+		verify(userCouponRepository, times(1))
+			.saveAndFlush(any(UserCoupon.class));
 	}
 
 	@Test
-	void pop에_유저가_있으면_DB저장_후_req_score를_1로_변경한다() {
+	@DisplayName("중복 예외가 발생해도 이미 발급된 요청이면 완료 처리한다")
+	void given_alreadyIssuedRequest_when_recover_then_marksCompleted() {
 		// given
-		long couponId = 1L;
-		long oldScore = clock.instant().getEpochSecond() - 20;
-
-		redis.opsForSet().add(CouponRedisKeys.eventCouponKey(), String.valueOf(couponId));
-
-		redis.opsForZSet().add(CouponRedisKeys.reqKey(couponId), "100", oldScore);
-		redis.opsForZSet().add(CouponRedisKeys.popKey(couponId), "100", oldScore);
-
-		// when
-		worker.issueCoupon();
-
-		// then
-		verify(userCouponRepository).save(any(UserCoupon.class));
-
-		Double reqScore = redis.opsForZSet()
-			.score(CouponRedisKeys.reqKey(couponId), "100");
-
-		assertThat(reqScore).isEqualTo(1.0);
-
-		Set<String> popUsers = redis.opsForZSet()
-			.range(CouponRedisKeys.popKey(couponId), 0, -1);
-
-		assertThat(popUsers).doesNotContain("100");
-	}
-
-	@Test
-	void 이미_발급된_유저면_unique_예외가_나도_req_score를_1로_변경한다() {
-		// given
-		long couponId = 1L;
-		long oldScore = clock.instant().getEpochSecond() - 20;
-
-		redis.opsForSet().add(CouponRedisKeys.eventCouponKey(), String.valueOf(couponId));
-
-		redis.opsForZSet().add(CouponRedisKeys.reqKey(couponId), "100", oldScore);
-		redis.opsForZSet().add(CouponRedisKeys.popKey(couponId), "100", oldScore);
+		addClaimableRequest(USER_ID);
 
 		doThrow(new DataIntegrityViolationException("duplicate"))
 			.when(userCouponRepository)
-			.save(any(UserCoupon.class));
+			.saveAndFlush(any(UserCoupon.class));
+
+		when(userCouponRepository.existsByCouponIdAndUserId(
+			COUPON_ID,
+			USER_ID
+		)).thenReturn(true);
 
 		// when
-		worker.issueCoupon();
+		worker.recover();
 
 		// then
-		Double reqScore = redis.opsForZSet()
-			.score(CouponRedisKeys.reqKey(couponId), "100");
+		verify(userCouponRepository).saveAndFlush(any(UserCoupon.class));
+		verify(userCouponRepository).existsByCouponIdAndUserId(
+			COUPON_ID,
+			USER_ID
+		);
 
-		assertThat(reqScore).isEqualTo(1.0);
+		assertThat(scoreOf(USER_ID)).isEqualTo(1.0);
 	}
 
 	@Test
-	void 일반_DB예외가_발생하면_req_score를_그대로_둔다() {
+	@DisplayName("발급 실패 시 미완료로 남기고 임대 만료 후 재처리한다")
+	void given_issueFails_when_leaseExpiresAndRecover_then_retriesAndCompletes() {
 		// given
-		long couponId = 1L;
-		long oldScore = clock.instant().getEpochSecond() - 20;
+		addClaimableRequest(USER_ID);
 
-		redis.opsForSet().add(CouponRedisKeys.eventCouponKey(), String.valueOf(couponId));
-
-		redis.opsForZSet().add(CouponRedisKeys.reqKey(couponId), "100", oldScore);
-		redis.opsForZSet().add(CouponRedisKeys.popKey(couponId), "100", oldScore);
-
-		doThrow(new RuntimeException("db down"))
-			.when(userCouponRepository)
-			.save(any(UserCoupon.class));
+		// 첫 번째 저장은 실패, 두 번째 저장은 성공
+		when(userCouponRepository.saveAndFlush(any(UserCoupon.class)))
+			.thenThrow(new RuntimeException("db down"))
+			.thenAnswer(invocation -> invocation.getArgument(0));
 
 		// when
-		worker.issueCoupon();
+		worker.recover();
+
+		// then: 완료 상태가 아니라 선점 시 설정한 임대 시각이 남는다
+		assertThat(scoreOf(USER_ID)).isGreaterThan(2.0);
+		verify(userCouponRepository, times(1))
+			.saveAndFlush(any(UserCoupon.class));
+
+		// given: 기다리는 대신 score를 과거로 바꿔 임대 만료를 재현한다
+		addClaimableRequest(USER_ID);
+
+		// when
+		worker.recover();
 
 		// then
-		Double reqScore = redis.opsForZSet()
-			.score(CouponRedisKeys.reqKey(couponId), "100");
+		verify(userCouponRepository, times(2))
+			.saveAndFlush(any(UserCoupon.class));
 
-		assertThat(reqScore).isEqualTo((double) oldScore);
+		assertThat(scoreOf(USER_ID)).isEqualTo(1.0);
 	}
 
-	@Test
-	void 다른_스레드가_lock을_잡고_있으면_req에서_pop으로_복사하지_않는다() throws Exception {
-		// given
-		long couponId = 1L;
-		long oldScore = clock.instant().getEpochSecond() - 20;
+	private void addClaimableRequest(long userId) {
+		// Lua의 조회 범위는 2 <= score <= Redis 현재 시각 - 1분이다.
+		redis.opsForZSet().add(
+			CouponRedisKeys.reqKey(COUPON_ID),
+			String.valueOf(userId),
+			2.0
+		);
+	}
 
-		redis.opsForSet().add(CouponRedisKeys.eventCouponKey(), String.valueOf(couponId));
-		redis.opsForZSet().add(CouponRedisKeys.reqKey(couponId), "100", oldScore);
-
-		String lockName = CouponRedisKeys.lockKey(couponId);
-		RLock lock = redisson.getLock(lockName);
-
-		ExecutorService executor = Executors.newSingleThreadExecutor();
-		CountDownLatch lockedLatch = new CountDownLatch(1);
-		CountDownLatch releaseLatch = new CountDownLatch(1);
-
-		executor.submit(() -> {
-			lock.lock(10, TimeUnit.SECONDS);
-			try {
-				lockedLatch.countDown();
-				releaseLatch.await(5, TimeUnit.SECONDS);
-			} catch (InterruptedException e) {
-				throw new RuntimeException(e);
-			} finally {
-				if (lock.isHeldByCurrentThread()) {
-					lock.unlock();
-				}
-			}
-		});
-
-		assertThat(lockedLatch.await(3, TimeUnit.SECONDS)).isTrue();
-
-		try {
-			// when
-			worker.issueCoupon();
-
-			// then
-			Set<String> popUsers = redis.opsForZSet()
-				.range(CouponRedisKeys.popKey(couponId), 0, -1);
-
-			assertThat(popUsers).isEmpty();
-
-		} finally {
-			releaseLatch.countDown();
-			executor.shutdownNow();
-		}
+	private Double scoreOf(long userId) {
+		return redis.opsForZSet().score(
+			CouponRedisKeys.reqKey(COUPON_ID),
+			String.valueOf(userId)
+		);
 	}
 
 	private void deleteTestKeys() {
-		deleteByPattern("coupon:*");
-		deleteByPattern("lock:coupon:*");
-	}
+		redis.opsForZSet().remove(
+			CouponRedisKeys.eventCouponKey(),
+			String.valueOf(COUPON_ID)
+		);
 
-	private void deleteByPattern(String pattern) {
-		Set<String> keys = redis.keys(pattern);
-
-		if (keys != null && !keys.isEmpty()) {
-			redis.delete(keys);
-		}
+		redis.delete(List.of(
+			CouponRedisKeys.reqKey(COUPON_ID)
+		));
 	}
 }

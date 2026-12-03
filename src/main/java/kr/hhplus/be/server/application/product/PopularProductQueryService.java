@@ -25,7 +25,7 @@ public class PopularProductQueryService {
 		LocalDate endDate = LocalDate.now(clock.withZone(KST));
 		LocalDate dayBefore = endDate.minusDays(day);
 
-		List<PopularProductRow> topProductByPaidCount = dailyProductSalesRepo.findTopProductByPaidCount(dayBefore,
+		List<PopularProductRow> topProductByPaidCount = dailyProductSalesRepo.findTopProductBySalesCount(dayBefore,
 			endDate, TOP_N);
 
 		List<PopularProductRowWithRank> result = new ArrayList<>();

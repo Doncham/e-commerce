@@ -1,13 +1,13 @@
 package kr.hhplus.be.server.api.order;
 
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import kr.hhplus.be.server.api.order.request.OrderDraftCreateRequest;
-import kr.hhplus.be.server.api.order.response.OrderCreateResponse;
+import kr.hhplus.be.server.api.order.response.OrderDraftResponse;
 import kr.hhplus.be.server.application.order.OrderFacade;
 import lombok.RequiredArgsConstructor;
 
@@ -16,9 +16,9 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class OrderController {
 	private final OrderFacade orderFacade;
-	@PostMapping("/create")
-	public ResponseEntity<OrderCreateResponse> createOrder(@RequestBody OrderDraftCreateRequest request) {
-		OrderCreateResponse response = orderFacade.createOrder(request);
+	@PutMapping("/create")
+	public ResponseEntity<OrderDraftResponse> createOrUpdateOrder(@RequestBody OrderDraftCreateRequest request) {
+		OrderDraftResponse response = orderFacade.createOrUpdateOrder(request);
 		return ResponseEntity.ok(response);
 	}
 }
