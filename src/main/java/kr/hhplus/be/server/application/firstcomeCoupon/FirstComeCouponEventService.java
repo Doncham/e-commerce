@@ -42,7 +42,8 @@ public class FirstComeCouponEventService {
 		}
 
 		// 순서 중요: 수량을 설정하면 접수가 열리므로, 대상 등록을 먼저 한다.
-		activeCouponRegistry.register(couponId);
+		long endAtMillis = coupon.getEndAt().atZone(KST).toInstant().toEpochMilli();
+		activeCouponRegistry.register(couponId, endAtMillis);
 		store.initializeQuantity(couponId, coupon.getIssueLimit());
 
 		log.info(

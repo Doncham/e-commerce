@@ -131,6 +131,87 @@ class CouponRequestRedisStoreIntegrationTest {
 		assertThat(store.apply(COUPON_ID, USER_ID)).isEqualTo(CouponApplyResult.DUPLICATE);
 	}
 
+	@Test
+	@DisplayName("종료 시각이 지난 이벤트는 ENDED이고 신청을 기록하지 않는다")
+	void given_endedEvent_when_apply_then_returnsEndedAndDoesNotAdd() {
+		registerEvent(redisNowMillis() - 1);
+
+		assertThat(store.apply(COUPON_ID, USER_ID)).isEqualTo(CouponApplyResult.ENDED);
+
+		assertThat(redis.hasKey(CouponRedisKeys.reqKey(COUPON_ID))).isFalse();
+	}
+
+	@Test
+	@DisplayName("종료 시각이 남은 이벤트는 접수한다")
+	void given_eventEndingLater_when_apply_then_accepted() {
+		registerEvent(redisNowMillis() + 60_000);
+
+		assertThat(store.apply(COUPON_ID, USER_ID)).isEqualTo(CouponApplyResult.ACCEPTED);
+	}
+
+	@Test
+	@DisplayName("목록에 없는 쿠폰은 종료 검사만 건너뛰고 수량 기준으로 접수한다")
+	void given_couponNotListed_when_apply_then_endCheckSkipped() {
+		assertThat(store.apply(COUPON_ID, USER_ID)).isEqualTo(CouponApplyResult.ACCEPTED);
+	}
+
+	@Test
+	@DisplayName("수량 키가 없으면 종료된 이벤트라도 QUANTITY_NOT_INITIALIZED다")
+	void given_endedEventWithoutQuantity_when_apply_then_returnsQuantityNotInitialized() {
+		registerEvent(redisNowMillis() - 1);
+		redis.delete(CouponRedisKeys.quantityKey(COUPON_ID));
+
+		assertThat(store.apply(COUPON_ID, USER_ID)).isEqualTo(CouponApplyResult.QUANTITY_NOT_INITIALIZED);
+	}
+
+	@Test
+	@DisplayName("완료(score=1)만 있으면 미완료 요청은 0개다")
+	void given_onlyCompleted_when_countPending_then_zero() {
+		store.complete(COUPON_ID, USER_ID);
+
+		assertThat(store.countPending(COUPON_ID)).isZero();
+	}
+
+	@Test
+	@DisplayName("접수 직후와 임대 중인 요청(score>=2)은 미완료로 센다")
+	void given_acceptedAndLeased_when_countPending_then_countsThem() {
+		store.complete(COUPON_ID, 100L);
+		addRequest(101L, redisNowMillis());
+		addRequest(102L, redisNowMillis() + 10_000);
+
+		assertThat(store.countPending(COUPON_ID)).isEqualTo(2);
+	}
+
+	@Test
+	@DisplayName("신청 키가 없으면 미완료 요청은 0개다")
+	void given_noRequestKey_when_countPending_then_zero() {
+		assertThat(store.countPending(COUPON_ID)).isZero();
+	}
+
+	@Test
+	@DisplayName("이벤트 종료 후 정리하면 신청·수량 키에 7일 TTL을 건다")
+	void given_keys_when_expireAfterEnd_then_setsSevenDayTtl() {
+		store.apply(COUPON_ID, USER_ID);
+
+		store.expireAfterEnd(COUPON_ID);
+
+		long sevenDays = 7 * 24 * 60 * 60;
+		assertThat(redis.getExpire(CouponRedisKeys.reqKey(COUPON_ID))).isBetween(sevenDays - 5, sevenDays);
+		assertThat(redis.getExpire(CouponRedisKeys.quantityKey(COUPON_ID))).isBetween(sevenDays - 5, sevenDays);
+	}
+
+	@Test
+	@DisplayName("키가 없어도 expireAfterEnd는 오류 없이 끝난다")
+	void given_noKeys_when_expireAfterEnd_then_noError() {
+		redis.delete(CouponRedisKeys.quantityKey(COUPON_ID));
+
+		assertThatCode(() -> store.expireAfterEnd(COUPON_ID)).doesNotThrowAnyException();
+	}
+
+	private void registerEvent(long endAtMillis) {
+		redis.opsForZSet().add(CouponRedisKeys.eventCouponKey(), String.valueOf(COUPON_ID), endAtMillis);
+	}
+
 	private void addRequest(long userId, long score) {
 		redis.opsForZSet().add(
 			CouponRedisKeys.reqKey(COUPON_ID),
@@ -160,5 +241,6 @@ class CouponRequestRedisStoreIntegrationTest {
 		redis.delete(CouponRequestRedisStore.WARMUP_REQ_KEY);
 		redis.delete(CouponRedisKeys.quantityKey(1L));
 		redis.delete(CouponRedisKeys.reqKey(1L));
+		redis.opsForZSet().remove(CouponRedisKeys.eventCouponKey(), String.valueOf(COUPON_ID));
 	}
 }

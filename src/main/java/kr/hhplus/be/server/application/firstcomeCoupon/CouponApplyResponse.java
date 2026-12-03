@@ -23,5 +23,5 @@ public class CouponApplyResponse {
 	public CouponApplyStatus getStatus() { return status; }
 	public String getMessage() { return message; }
 	// 와 이거 이렇게 같이 놓을 수가 있네
-	public enum CouponApplyStatus { ACCEPTED, DUPLICATE, SOLD_OUT, ERROR }
+	public enum CouponApplyStatus { ACCEPTED, DUPLICATE, SOLD_OUT, ENDED, ERROR }
 }

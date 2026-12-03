@@ -14,6 +14,7 @@ class CouponApplyResultTest {
 		assertThat(CouponApplyResult.from(2L)).isEqualTo(CouponApplyResult.DUPLICATE);
 		assertThat(CouponApplyResult.from(3L)).isEqualTo(CouponApplyResult.SOLD_OUT);
 		assertThat(CouponApplyResult.from(4L)).isEqualTo(CouponApplyResult.QUANTITY_NOT_INITIALIZED);
+		assertThat(CouponApplyResult.from(5L)).isEqualTo(CouponApplyResult.ENDED);
 	}
 
 	@Test

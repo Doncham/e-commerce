@@ -41,9 +41,11 @@ class FirstComeCouponWorkerIntegrationTest {
 	void setUp() {
 		deleteTestKeys();
 
-		redis.opsForSet().add(
+		// 종료 시각이 먼 미래인 진행 중 이벤트
+		redis.opsForZSet().add(
 			CouponRedisKeys.eventCouponKey(),
-			String.valueOf(COUPON_ID)
+			String.valueOf(COUPON_ID),
+			4_000_000_000_000.0
 		);
 	}
 
@@ -150,7 +152,7 @@ class FirstComeCouponWorkerIntegrationTest {
 	}
 
 	private void deleteTestKeys() {
-		redis.opsForSet().remove(
+		redis.opsForZSet().remove(
 			CouponRedisKeys.eventCouponKey(),
 			String.valueOf(COUPON_ID)
 		);

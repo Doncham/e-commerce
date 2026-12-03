@@ -1,5 +1,6 @@
 package kr.hhplus.be.server.infrastructure.persistence.redis;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
 
@@ -32,6 +33,8 @@ public class CouponRequestRedisStore {
 	private static final long LEASE_MILLIS = 10_000L;
 	// score가 1분 이상 지난 요청만 선점 대상
 	private static final long CLAIM_DELAY_MILLIS = 60_000L;
+	// 쿠폰 이벤트 정리 후 신청·수량 키를 남겨 두는 기간. 미완료 요청이 없을 때만 걸기 때문에 지워도 복구에 영향이 없다.
+	private static final Duration KEY_TTL_AFTER_END = Duration.ofDays(7);
 
 	private static final DefaultRedisScript<Long> APPLY_SCRIPT =
 		createScript("redis/coupon-apply.lua", Long.class);
@@ -45,7 +48,8 @@ public class CouponRequestRedisStore {
 		Long code = executeApply(
 			CouponRedisKeys.reqKey(couponId),
 			CouponRedisKeys.quantityKey(couponId),
-			String.valueOf(userId)
+			String.valueOf(userId),
+			String.valueOf(couponId)
 		);
 
 		CouponApplyResult result = CouponApplyResult.from(code);
@@ -69,7 +73,7 @@ public class CouponRequestRedisStore {
 
 	// 접수 스크립트 경로를 데운다. 수량 키(쿠폰 1)는 읽기만 한다.
 	public void warmupApply(String member) {
-		executeApply(WARMUP_REQ_KEY, CouponRedisKeys.quantityKey(1L), member);
+		executeApply(WARMUP_REQ_KEY, CouponRedisKeys.quantityKey(1L), member, "1");
 	}
 
 	public List<String> claim(long couponId, int limit) {
@@ -93,6 +97,23 @@ public class CouponRequestRedisStore {
 			.toList();
 	}
 
+	// 아직 발급이 끝나지 않은 요청(score >= 2)의 수. 접수 직후와 선점(임대) 중인 요청을 포함한다.
+	public long countPending(long couponId) {
+		Long count = redis.opsForZSet().count(
+			CouponRedisKeys.reqKey(couponId),
+			COMPLETED_SCORE + 1,
+			Double.POSITIVE_INFINITY
+		);
+
+		return count == null ? 0 : count;
+	}
+
+	// 종료된 이벤트의 신청·수량 키가 Redis에 계속 남지 않도록 만료 시각을 건다. 키가 없으면 아무 일도 없다.
+	public void expireAfterEnd(long couponId) {
+		redis.expire(CouponRedisKeys.reqKey(couponId), KEY_TTL_AFTER_END);
+		redis.expire(CouponRedisKeys.quantityKey(couponId), KEY_TTL_AFTER_END);
+	}
+
 	public void complete(long couponId, long userId) {
 		redis.opsForZSet().add(
 			CouponRedisKeys.reqKey(couponId),
@@ -101,13 +122,14 @@ public class CouponRequestRedisStore {
 		);
 	}
 
-	private Long executeApply(String reqKey, String quantityKey, String member) {
+	private Long executeApply(String reqKey, String quantityKey, String member, String couponId) {
 		return redis.execute(
 			APPLY_SCRIPT,
-			// KEYS[1] = reqKey, KEYS[2] = quantityKey
-			List.of(reqKey, quantityKey),
-			// ARGV[1] = userId
-			member
+			// KEYS[1] = reqKey, KEYS[2] = quantityKey, KEYS[3] = eventKey
+			List.of(reqKey, quantityKey, CouponRedisKeys.eventCouponKey()),
+			// ARGV[1] = userId, ARGV[2] = couponId
+			member,
+			couponId
 		);
 	}
 

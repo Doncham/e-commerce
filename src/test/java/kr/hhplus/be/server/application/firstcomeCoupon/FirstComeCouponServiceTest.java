@@ -100,6 +100,26 @@ class FirstComeCouponServiceTest {
 	}
 
 	@Test
+	void 이벤트가_종료됐으면_ENDED를_반환하고_비동기_발급을_호출하지_않는다() {
+		// given
+		long userId = 20L;
+		long couponId = 10L;
+
+		givenRedisScriptResult(CouponApplyResult.ENDED);
+
+		// when
+		CouponApplyResponse response = service.apply(userId, couponId);
+
+		// then
+		assertThat(response.isSuccess()).isFalse();
+		assertThat(response.getStatus()).isEqualTo(CouponApplyResponse.CouponApplyStatus.ENDED);
+
+		verify(couponIssueAsyncService, never()).issueAsync(userId, couponId);
+		verify(couponApplyMetrics).increment(CouponApplyMetricResult.ENDED);
+		verifyNoMoreInteractions(couponApplyMetrics);
+	}
+
+	@Test
 	void 쿠폰_수량이_초기화되지_않았으면_예외를_던진다() {
 		// given
 		long userId = 20L;

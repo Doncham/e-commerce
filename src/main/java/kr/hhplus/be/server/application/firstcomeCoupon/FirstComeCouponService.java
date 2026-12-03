@@ -53,6 +53,14 @@ public class FirstComeCouponService {
 					"쿠폰이 모두 소진되었습니다."
 				);
 			}
+			case ENDED -> {
+				couponApplyMetrics.increment(ENDED);
+
+				yield CouponApplyResponse.fail(
+					CouponApplyResponse.CouponApplyStatus.ENDED,
+					"이벤트가 종료되었습니다."
+				);
+			}
 			case QUANTITY_NOT_INITIALIZED -> {
 				couponApplyMetrics.increment(QUANTITY_NOT_INITIALIZED);
 
