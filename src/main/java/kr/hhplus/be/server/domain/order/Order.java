@@ -147,10 +147,11 @@ public class Order extends BaseTimeEntity {
 
 		this.status = OrderStatus.PAID;
 	}
-	public void failed() {
-		// 이거는 상태 검증 어떻게 해야할지 고민
-		this.status = OrderStatus.FAILED;
-	}
+	// 미사용: 결제 실패 시 주문은 FAILED가 아니라 reopenDraft()로 DRAFT로 되돌린다.
+	// public void failed() {
+	// 	// 이거는 상태 검증 어떻게 해야할지 고민
+	// 	this.status = OrderStatus.FAILED;
+	// }
 	public boolean isPaid() {
 		return this.status == OrderStatus.PAID;
 	}
